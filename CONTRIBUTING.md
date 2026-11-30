@@ -27,6 +27,8 @@ See `tests/README.md`. The decision logic (`Logic.lua`, `Controller.lua`), API c
 
 The tag starts `.github/workflows/release.yml`. It runs the tests, then the [BigWigs packager](https://github.com/BigWigsMods/packager) zips `Drink/` (rules in `.pkgmeta`), creates the GitHub release with `Drink-v1.0.2.zip` and `release.json`, and uploads the zip to CurseForge, Wago and WoWInterface with this version's section of `CHANGELOG.md` as its changelog. `tools/release-notes.sh` pulls that section out first, and stops the release if the tag doesn't match `## Version:` or `CHANGELOG.md` has no `### Changes in <version>` section. A tag containing `beta` or `alpha` goes out as that release type. Each upload needs its repository secret, or that site is skipped: `CF_API_TOKEN` (from curseforge.com/account/api-tokens), `WAGO_API_TOKEN` (from your Wago account) and `WOWI_API_TOKEN` (from your WoWInterface account). The project IDs are the TOC's `X-Curse-Project-ID`, `X-Wago-ID` and `X-WoWI-ID`.
 
+The packager uploads files only: it never changes the project description on CurseForge, Wago or WoWInterface. When the README changes in a way players should see, paste it into each site's description by hand.
+
 Every pull request runs the packager as a dry run (the `package` job in `tests.yml`): the log lists the zip's contents and the zip is kept as a build artifact.
 
 `npm run build` still builds `build/Drink_v<version>.zip` and `build/release.json` locally, for testing a build by hand.
