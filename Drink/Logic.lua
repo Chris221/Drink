@@ -56,6 +56,13 @@ function Logic.FormatMessage(template, pct)
   return (string.gsub(escaped, "%%m", tostring(pct)))
 end
 
+-- "<prefix> <msg>" for chat others see. msg is already escaped; an empty prefix adds nothing.
+function Logic.WithPrefix(prefix, msg)
+  prefix = string.match(prefix or "", "^%s*(.-)%s*$")
+  if prefix == "" then return msg end
+  return (string.gsub(prefix, "|", "||")) .. " " .. msg
+end
+
 -- Hidden mana (_forever_) -------------------------------------------------------
 -- There, current mana is a "secret value": addons can't compare it, only hand it to the game.
 -- These build what the game needs to do the comparing for us.

@@ -36,7 +36,7 @@ A daily GitHub Action (`.github/workflows/update-interface.yml`) opens a pull re
 2. `/drink` opens the panel. `/drink test fyi`, `heads`, `low` and `critical` each look and sound right.
 3. `/drink unlock`, drag, `/drink lock`, `/reload`. The position is kept.
 4. `/drink test announce` prints only in your own chat window.
-5. In a party: fight a mob and drop combat to get the tier alert. Drink, and the party sees `Drinking — X% mana` once.
+5. In a party: fight a mob and drop combat to get the tier alert. Drink, and the party sees `[Drink] Drinking — X% mana` once.
 6. Druid: check the mana % in cat/bear form.
 7. Eat buff food or a feast at full mana. Nothing should post.
 8. Check that `/drink` opens the options rather than doing the drink emote. If it does the emote, use `/drinkalert`.

@@ -1,6 +1,9 @@
 # [Drink](https://www.curseforge.com/wow/addons/drink)
 
 ## Changes
+### Changes in 1.0.1
+- Messages your group sees (and the whisper asking a mage for water) now start with a customizable prefix, `[Drink]` by default, then a space; leave it empty for none. Messages only you see are unchanged
+
 ### Changes in 1.0.0
 - First release, for WoW Forever (1.60), Mists of Pandaria Classic (5.5) and Retail/Midnight (12.x) from one folder
 - Combat-end alert scaled by mana %: FYI ("Top up?", small and silent), Heads-up ("Drink soon"), Low and CRITICAL ("DRINK!"), each louder than the last, with a red screen-edge flash at Critical

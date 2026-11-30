@@ -150,6 +150,8 @@ function ns.BuildOptions(getProfile)
       chat = {
         type = "group", name = "Announcements", order = nextOrder(),
         args = {
+          chatPrefix = opt("input", { "chatPrefix" }, "Prefix for messages others see",
+            { desc = "Put in front of everything Drink sends to group chat or whispers, followed by a space. Leave it empty for no prefix. Messages only you see are unchanged." }),
           announce = chatGroup("announce", "When I start drinking", {
             auraNames = opt("input", { "announce", "auraNames" }, "Drink buff names (one per line)",
               { multiline = 4, width = "full" },

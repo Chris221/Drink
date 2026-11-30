@@ -56,6 +56,16 @@ test("logic: FormatMessage escapes | so chat/print never sees a broken escape co
   eq(L.FormatMessage("a||b", 1), "a||||b")
 end)
 
+test("logic: WithPrefix adds the prefix and one space; empty or blank adds nothing", function()
+  eq(L.WithPrefix("[Drink]", "Drinking — 34% mana"), "[Drink] Drinking — 34% mana")
+  eq(L.WithPrefix("  {star}  ", "Ready"), "{star} Ready", "surrounding spaces trimmed")
+  eq(L.WithPrefix("", "Ready"), "Ready")
+  eq(L.WithPrefix("   ", "Ready"), "Ready")
+  eq(L.WithPrefix(nil, "Ready"), "Ready")
+  eq(L.WithPrefix("a|b", "Ready"), "a||b Ready", "| escaped like the message")
+  eq(L.WithPrefix("100%", "Mana: 5%"), "100% Mana: 5%", "% in the prefix is plain text")
+end)
+
 -- _forever_ hidden mana ---------------------------------------------------------
 
 local ALL_ON = { fyi = { enabled = true }, heads = { enabled = true }, low = { enabled = true }, critical = { enabled = true } }

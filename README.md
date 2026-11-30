@@ -27,11 +27,12 @@ The moment combat ends you get an alert scaled to your mana:
 Each tier's wording is yours to change in the options. It skips fights shorter than 3s and stays quiet at 100% mana or when you're dead. Optionally it waits until the whole group is out of combat.
 
 ### Tell your group
-- **"Drinking — 34% mana"** goes to instance, raid or party chat (picked for you) when you sit down, once per break. Never at full mana (buff food), and never again after a `/reload` mid-drink.
-- **"Ready — 85% mana"** when you stand up at 80% or more, so the tank knows to go. Never while anyone is in combat.
+- **"[Drink] Drinking — 34% mana"** goes to instance, raid or party chat (picked for you) when you sit down, once per break. Never at full mana (buff food), and never again after a `/reload` mid-drink.
+- **"[Drink] Ready — 85% mana"** when you stand up at 80% or more, so the tank knows to go. Never while anyone is in combat.
 - **"PULL - stand up!"** on your screen if the group pulls while you're still sitting.
 - Optional end-of-fight mana report, `Mana: 42%`, when you finish a fight below 50%.
 - Solo? Both messages print just to you instead.
+- Everything sent to your group, and the whisper to a mage, starts with `[Drink]`. Change that prefix, or clear it, under **Options → Announcements**.
 - On Retail, if Blizzard's chat lockdown is on (boss fights, Mythic+), messages print locally instead of erroring.
 
 What your party sees, from a dungeon run on WoW Forever (where the % stays hidden, so it's just "Drinking" and "Ready"):
@@ -100,6 +101,9 @@ Drink not recognized? Add it under **Options → Drinks → Manual drink values*
 Use your addon manager, or download `Drink_vX.Y.Z.zip` from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
 
 ## Changes
+### Changes in 1.0.1
+- Messages your group sees (and the whisper asking a mage for water) now start with a customizable prefix, `[Drink]` by default, then a space; leave it empty for none. Messages only you see are unchanged
+
 ### Changes in 1.0.0
 - First release, for WoW Forever (1.60), Mists of Pandaria Classic (5.5) and Retail/Midnight (12.x) from one folder
 - Combat-end alert scaled by mana %: FYI ("Top up?", small and silent), Heads-up ("Drink soon"), Low and CRITICAL ("DRINK!"), each louder than the last, with a red screen-edge flash at Critical
