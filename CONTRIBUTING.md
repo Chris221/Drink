@@ -17,16 +17,19 @@ The junction points at this checkout, so whichever branch is checked out is what
 
 See `tests/README.md`. The decision logic (`Logic.lua`, `Controller.lua`), API compatibility (`Compat.lua`), options and alert UI paths are covered with stubs. Look and sound still need an in-game check. The same Lua suite runs on every push and pull request (`.github/workflows/tests.yml`).
 
-## Build a release
+## Release
 
-    npm install
-    npm run build
+1. Bump `## Version:` in `Drink/Drink.toc` and `package.json`, and add a section to both `CHANGELOG.md` and the **Changes** list in `README.md` (the README doubles as the CurseForge description). Merge that to `main`.
+2. Tag the merge commit with an annotated tag and push it:
 
-This zips `Drink/` into `build/Drink_v<version>.zip` (the version comes from `Drink/Drink.toc`) and writes `build/release.json` for addon managers. Only the addon folder goes in the zip; tests, docs and tools stay out. `build/` is gitignored: attach both files to the GitHub release.
+       git tag -a v1.0.2 -m "Drink 1.0.2"
+       git push origin v1.0.2
 
-    gh release create v1.0.0 build/Drink_v1.0.0.zip build/release.json
+The tag starts `.github/workflows/release.yml`. It runs the tests, then the [BigWigs packager](https://github.com/BigWigsMods/packager) zips `Drink/` (rules in `.pkgmeta`), creates the GitHub release with `Drink-v1.0.2.zip` and `release.json`, and uploads the zip to CurseForge with `CHANGELOG.md` as its changelog. A tag containing `beta` or `alpha` goes out as that release type. The CurseForge upload needs a `CF_API_TOKEN` repository secret (a token from curseforge.com/account/api-tokens); without it that step is skipped.
 
-Before releasing, bump `## Version:` in `Drink/Drink.toc` and `package.json`, and add a section to both `CHANGELOG.md` and the **Changes** list in `README.md` (the README doubles as the CurseForge description).
+Every pull request runs the packager as a dry run (the `package` job in `tests.yml`): the log lists the zip's contents and the zip is kept as a build artifact.
+
+`npm run build` still builds `build/Drink_v<version>.zip` and `build/release.json` locally, for testing a build by hand.
 
 A daily GitHub Action (`.github/workflows/update-interface.yml`) opens a pull request when Blizzard's live or PTR versions move past the `## Interface:` line. Test in-game before merging it into a release.
 

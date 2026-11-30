@@ -1,0 +1,23 @@
+# BigWigs packager (.github/workflows/release.yml). The addon lives in Drink/, so the
+# zip is that folder alone; everything at the repo root stays out.
+package-as: Drink
+
+move-folders:
+  Drink/Drink: Drink
+
+ignore:
+  - README.md
+  - CHANGELOG.md
+  - CONTRIBUTING.md
+  - LICENSE
+  - Images
+  - docs
+  - tests
+  - tools
+  - build.js
+  - package.json
+  - package-lock.json
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
