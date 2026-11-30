@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -29,9 +30,19 @@ jobs:
         run: git diff
 
       - uses: peter-evans/create-pull-request@v8
+        id: pr
         with:
           title: Update Interface versions
           commit-message: Update Interface versions
           body: Automated bump from Blizzard's live/PTR version servers. Test in-game before releasing.
           branch: interface-version
           delete-branch: true
+
+      # A PR opened with GITHUB_TOKEN doesn't start pull_request workflows, so the required
+      # lua and build checks would never report. GITHUB_TOKEN may start workflow_dispatch,
+      # and those check runs land on the PR's head commit.
+      - name: Run tests on the PR
+        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run tests.yml --repo "$GITHUB_REPOSITORY" --ref interface-version
