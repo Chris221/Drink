@@ -396,9 +396,9 @@ function Controller:RequestWater()
   if env.chatLocked() then
     env.print("[Drink] (chat locked) " .. msg)
   elseif channel then
-    env.sendChat(msg, channel)
+    env.sendChat(self:Outgoing(msg), channel)
   else
-    env.sendWhisper(msg, name)
+    env.sendWhisper(self:Outgoing(msg), name)
   end
   self:HideMage()
 end
@@ -525,6 +525,11 @@ function Controller:OnAuraChanged()
   end
 end
 
+-- What others see: the message with my chat prefix in front.
+function Controller:Outgoing(msg)
+  return Logic.WithPrefix(self.p.chatPrefix, msg)
+end
+
 -- soloLocal: when not in any group, show the message in my own chat window instead (never sent).
 function Controller:Post(msg, mode, soloLocal)
   local env = self.env
@@ -540,7 +545,7 @@ function Controller:Post(msg, mode, soloLocal)
   elseif env.chatLocked() then
     env.print("[Drink] (chat locked) " .. msg)
   else
-    env.sendChat(msg, channel)
+    env.sendChat(self:Outgoing(msg), channel)
   end
   return true
 end
@@ -562,7 +567,7 @@ function Controller:PostHidden(template, mode, soloLocal, fallback, echoLocal)
     if env.chatLocked() then
       env.print("[Drink] (chat locked) " .. msg)
     else
-      env.sendChat(msg, channel)
+      env.sendChat(self:Outgoing(msg), channel)
     end
   end
   if echoLocal or not channel then env.printHidden(template) end
@@ -573,7 +578,7 @@ function Controller:Preview(kind)
   local env = self.env
   if kind == "announce" or kind == "report" or kind == "ready" then
     local pct = env.getManaPct() or (kind == "ready" and 90 or 42)
-    env.print("[Drink] would send: " .. Logic.FormatMessage(self.p[kind].template, pct))
+    env.print("[Drink] would send: " .. self:Outgoing(Logic.FormatMessage(self.p[kind].template, pct)))
     return true
   end
   if kind == "drink" then

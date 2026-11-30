@@ -53,6 +53,7 @@ ns.defaults = {
       template = "Could I get some water please?",
     },
     dedupSeconds = 5,
+    chatPrefix = "[Drink]", -- put before every message others see; "" = none
     recommend = {
       enabled = true,
       below = 80,          -- only recommend below this mana % (100 = always)
