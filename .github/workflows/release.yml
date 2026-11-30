@@ -32,4 +32,8 @@ jobs:
       - name: Run tests
         run: lua5.4 tests/run.lua
 
+      # Just this version's changelog section, and the tag must match ## Version: in the TOC.
+      - name: Release notes
+        run: bash tools/release-notes.sh "$GITHUB_REF_NAME"
+
       - uses: BigWigsMods/packager@v2

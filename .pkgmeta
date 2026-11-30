@@ -17,7 +17,9 @@ ignore:
   - build.js
   - package.json
   - package-lock.json
+  - RELEASE_NOTES.md
 
+# Written by tools/release-notes.sh before packaging: just this version's CHANGELOG.md section.
 manual-changelog:
-  filename: CHANGELOG.md
+  filename: RELEASE_NOTES.md
   markup-type: markdown
