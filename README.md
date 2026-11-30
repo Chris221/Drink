@@ -98,7 +98,7 @@ Drink not recognized? Add it under **Options → Drinks → Manual drink values*
 [Open an issue](https://github.com/Chris221/Drink/issues) on GitHub. The source is at [github.com/Chris221/Drink](https://github.com/Chris221/Drink).
 
 ## Install
-Use your addon manager, or download `Drink_vX.Y.Z.zip` from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
+Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
 
 ## Changes
 ### Changes in 1.0.1

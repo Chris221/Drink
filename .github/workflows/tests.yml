@@ -37,3 +37,23 @@ jobs:
         with:
           name: drink-addon
           path: build/
+
+  # Dry run of the release packager (.pkgmeta): builds the zip, uploads nothing.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: BigWigsMods/packager@v2
+        with:
+          args: -d
+
+      - name: Show the zip's contents
+        run: unzip -l .release/*.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: drink-packaged
+          path: .release/*.zip
