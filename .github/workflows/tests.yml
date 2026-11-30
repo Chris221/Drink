@@ -46,6 +46,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Release notes
+        run: bash tools/release-notes.sh
+
       - uses: BigWigsMods/packager@v2
         with:
           args: -d

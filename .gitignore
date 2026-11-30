@@ -6,3 +6,4 @@ node_modules/
 build/
 docs/superpowers/
 .release/
+RELEASE_NOTES.md
