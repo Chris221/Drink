@@ -8,6 +8,7 @@
 ## X-License: GNU GPL v3
 ## X-Website: https://github.com/Chris221/Drink
 ## X-Curse-Project-ID: 1827692
+## X-Wago-ID: 56nbld69
 ## SavedVariables: DrinkDB
 
 embeds.xml

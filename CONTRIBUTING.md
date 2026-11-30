@@ -25,7 +25,7 @@ See `tests/README.md`. The decision logic (`Logic.lua`, `Controller.lua`), API c
        git tag -a v1.0.2 -m "Drink 1.0.2"
        git push origin v1.0.2
 
-The tag starts `.github/workflows/release.yml`. It runs the tests, then the [BigWigs packager](https://github.com/BigWigsMods/packager) zips `Drink/` (rules in `.pkgmeta`), creates the GitHub release with `Drink-v1.0.2.zip` and `release.json`, and uploads the zip to CurseForge with `CHANGELOG.md` as its changelog. A tag containing `beta` or `alpha` goes out as that release type. The CurseForge upload needs a `CF_API_TOKEN` repository secret (a token from curseforge.com/account/api-tokens); without it that step is skipped.
+The tag starts `.github/workflows/release.yml`. It runs the tests, then the [BigWigs packager](https://github.com/BigWigsMods/packager) zips `Drink/` (rules in `.pkgmeta`), creates the GitHub release with `Drink-v1.0.2.zip` and `release.json`, and uploads the zip to CurseForge and Wago with `CHANGELOG.md` as its changelog. A tag containing `beta` or `alpha` goes out as that release type. Each upload needs its repository secret, or that site is skipped: `CF_API_TOKEN` (from curseforge.com/account/api-tokens) and `WAGO_API_TOKEN` (from your Wago account). The project IDs are the TOC's `X-Curse-Project-ID` and `X-Wago-ID`.
 
 Every pull request runs the packager as a dry run (the `package` job in `tests.yml`): the log lists the zip's contents and the zip is kept as a build artifact.
 
