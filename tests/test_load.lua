@@ -103,7 +103,8 @@ test("load: glue env implements the full controller env contract", function()
         truthy(type(realEnv[k]) == "function", "real env missing " .. k)
       end
     end
-    for _, ev in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_AURA", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do
+    for _, ev in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_AURA", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA",
+                            "GROUP_ROSTER_UPDATE" }) do
       truthy(type(addon[ev]) == "function", "missing handler " .. ev)
     end
   end)
@@ -190,4 +191,75 @@ test("load: key binding file binds the drink button", function()
   local xml = f:read("a"); f:close()
   truthy(xml:find('name="CLICK DrinkUseButton:LeftButton"', 1, true), "click binding")
   truthy(xml:find('header="DRINK"', 1, true), "header")
+end)
+
+-- /drink pause ends when I leave the group: on a roster update, and once a while after logging
+-- in (group info isn't settled at login). Never right away and never on /reload.
+test("load: glue resumes a pause when out of every group", function()
+  local addon, db
+  local names = { "LibStub", "IsInInstance", "GetInstanceInfo", "time", "C_Timer", "InCombatLockdown", "UnitBuff",
+    "C_UnitAuras", "GetTime", "IsInGroup", "IsInRaid", "DEFAULT_CHAT_FRAME" }
+  local saved = {}
+  for _, n in ipairs(names) do saved[n] = _G[n] end
+  local grouped, timers, lines = true, {}, {}
+  _G.IsInGroup = function() return grouped end
+  _G.IsInRaid = function() return false end
+  _G.IsInInstance = function() return false, "none" end
+  _G.GetInstanceInfo = function() return "Duskwood", "none" end
+  _G.time = function() return 12345 end
+  _G.GetTime = function() return 50 end
+  _G.C_Timer = { After = function(delay, fn) timers[#timers + 1] = { delay = delay, fn = fn } end }
+  _G.InCombatLockdown = function() return false end
+  _G.UnitBuff = function() return nil end
+  _G.C_UnitAuras = nil
+  _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) lines[#lines + 1] = m end }
+  _G.LibStub = function(name)
+    if name == "AceAddon-3.0" then
+      return { NewAddon = function(_, n) addon = { name = n }; return addon end }
+    elseif name == "AceDB-3.0" then
+      return { New = function(_, _, defaults)
+        db = { profile = deepcopy(defaults.profile), char = deepcopy(defaults.char), RegisterCallback = function() end }
+        return db
+      end }
+    end
+    error("unexpected lib " .. tostring(name))
+  end
+  local function runTimers()
+    local due = timers; timers = {}
+    for _, t in ipairs(due) do t.fn() end
+    return due
+  end
+  local ok, err = pcall(function()
+    local ns = {}
+    for _, f in ipairs({ "Logic", "Drinks", "Tally", "Defaults", "Compat", "Controller", "Drink" }) do
+      load_addon(ns, "Drink/" .. f .. ".lua")
+    end
+    addon:OnInitialize()
+    db.char.paused = true
+
+    addon:GROUP_ROSTER_UPDATE("GROUP_ROSTER_UPDATE")
+    eq(db.char.paused, true, "still grouped: still paused")
+
+    grouped = false
+    addon:PLAYER_ENTERING_WORLD("PLAYER_ENTERING_WORLD", false, true) -- /reload
+    runTimers()
+    eq(db.char.paused, true, "a /reload never clears it")
+
+    addon:PLAYER_ENTERING_WORLD("PLAYER_ENTERING_WORLD", true, false) -- logging in
+    eq(db.char.paused, true, "not right away at login")
+    local login
+    for _, t in ipairs(timers) do if t.delay == 5 then login = t end end
+    truthy(login, "a check 5s after login")
+    runTimers()
+    eq(db.char.paused, nil, "logged back in solo: resumed")
+    eq(lines, { "|cff33ccffDrink|r: group messages back on (left the group)." })
+
+    grouped = true; db.char.paused = true
+    addon:GROUP_ROSTER_UPDATE("GROUP_ROSTER_UPDATE")
+    grouped = false
+    addon:GROUP_ROSTER_UPDATE("GROUP_ROSTER_UPDATE")
+    eq(db.char.paused, nil, "left the group: resumed")
+  end)
+  for _, n in ipairs(names) do _G[n] = saved[n] end
+  if not ok then error(err, 0) end
 end)
