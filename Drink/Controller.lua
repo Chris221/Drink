@@ -157,7 +157,8 @@ function Controller:Evaluate(duration, endedAt)
   if a.enabled
     and not self.drinking -- already drinking (e.g. sat down while waiting for the group)
     and not (a.skipAtFull and pct == 100)
-    and not (a.onlyInGroup and not inGroup(env.groupState())) then
+    and not (a.onlyInGroup and not inGroup(env.groupState()))
+    and not (a.skipInPvP and (self.instanceType == "pvp" or self.instanceType == "arena")) then
     if hidden then
       env.showAlertHidden(confirmedLow, lowOnly)
     else

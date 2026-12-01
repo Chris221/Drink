@@ -123,6 +123,8 @@ function ns.BuildOptions(getProfile)
             { min = 0, max = 30, step = 1, desc = "Fights shorter than this don't trigger an alert." }),
           skipAtFull = opt("toggle", { "alert", "skipAtFull" }, "No alert at 100% mana"),
           onlyInGroup = opt("toggle", { "alert", "onlyInGroup" }, "Only when in a group"),
+          skipInPvP = opt("toggle", { "alert", "skipInPvP" }, "No alerts in battlegrounds or arenas",
+            { width = "full", desc = "The drink button after a fight still shows. To keep Drinking and Ready out of battleground chat, see Only announce in dungeons and raids under Announcements." }),
           waitForGroup = opt("toggle", { "alert", "waitForGroup" }, "Wait until the whole group is out of combat",
             { width = "full" }),
           waitTimeout = opt("range", { "alert", "waitTimeout" }, "Give up waiting after (sec)",

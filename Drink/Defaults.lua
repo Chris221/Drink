@@ -8,6 +8,7 @@ ns.defaults = {
       minFightSeconds = 3,
       skipAtFull = true,
       onlyInGroup = false,
+      skipInPvP = false, -- no alert in battlegrounds or arenas
       waitForGroup = false,
       waitTimeout = 60,
       locked = true,
