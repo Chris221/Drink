@@ -104,6 +104,10 @@ Drink not recognized? Add it under **Options → Drinks → Manual drink values*
 Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
 
 ## Changes
+### Changes in 1.2.0
+- New option, **No alerts in battlegrounds or arenas** (off by default, under **Alert**): skips the after-fight mana alert there. The drink button still shows
+- Fixed a stream of Lua errors in battlegrounds on WoW Forever, where the game hides your buffs from addons. Drink now just can't tell you're drinking there, so it no longer posts Drinking or Ready mid-match
+
 ### Changes in 1.1.0
 - `/drink pause` keeps Drinking, Ready and the mana report out of the group you're in; `/drink resume` turns them back on. The pause ends by itself when you leave the group and survives a `/reload`. While paused, each message follows its "Solo: only I see it" box, tagged `(paused)`
 - New option, **Only announce in dungeons and raids** (off by default): in the open world, battlegrounds and arenas, group messages are handled as if you were solo
