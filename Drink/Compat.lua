@@ -29,13 +29,15 @@ function Compat.GetManaPercent()
 end
 
 -- Returns whether a drink buff is up and, where the game says, when it runs out (GetTime
--- seconds; nil if hidden).
+-- seconds; nil if hidden). Returns nil when the game won't let me read my buffs at all
+-- (battlegrounds): that's "can't tell", not "not drinking".
 function Compat.IsDrinking(nameSet)
   local getAura = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
   for i = 1, 255 do
     local name, ends, _
     if getAura then
-      local aura = getAura("player", i, "HELPFUL")
+      local ok, aura = pcall(getAura, "player", i, "HELPFUL")
+      if not ok then return nil end
       if not aura then return false end
       name, ends = aura.name, aura.expirationTime
     else

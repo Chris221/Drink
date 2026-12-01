@@ -90,6 +90,20 @@ test("compat: secret aura names are skipped", function()
   end)
 end)
 
+test("compat: an aura scan the game refuses (battlegrounds) is unknown, not an error", function()
+  with_globals({
+    C_UnitAuras = { GetAuraDataByIndex = function(_, i)
+      if i == 1 then return { name = "Well Fed" } end
+      error("GetAuraDataByIndex(): Auras cannot be accessed when secret while tainted by 'Drink'")
+    end },
+    UnitBuff = function() error("legacy UnitBuff must not be called") end,
+  }, function(C, ns)
+    local drinking, ends = C.IsDrinking(ns.Logic.ParseNames("Drink"))
+    eq(drinking, nil)
+    eq(ends, nil)
+  end)
+end)
+
 test("compat: chat send and lockdown fallbacks", function()
   local got
   with_globals({ SendChatMessage = function(m, c) got = { m, c } end }, function(C)
