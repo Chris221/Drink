@@ -469,3 +469,127 @@ test("hidden: chat lockdown prints the group line locally instead", function()
   eq(#env.sent, 0)
   eq(env.printed, { "[Drink] (chat locked) Drinking" })
 end)
+
+-- Held group messages: paused, or "only in dungeons and raids" while outside one.
+-- A held message is handled as if solo (its soloLocal toggle), with a tag on my local line.
+
+local function sitDown(ctrl, env) env.drinking = true; ctrl:OnAuraChanged() end
+
+test("held: paused in a party, Drinking prints tagged locally, nothing sent", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY })
+  ctrl.store.paused = true
+  sitDown(ctrl, env)
+  eq(#env.sent, 0)
+  eq(env.printed, { "[Drink] (paused) Drinking — 30% mana" })
+end)
+
+test("held: follows the solo toggle (soloLocal off = silent)", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY }, function(p) p.announce.soloLocal = false end)
+  ctrl.store.paused = true
+  sitDown(ctrl, env)
+  eq(#env.sent, 0); eq(#env.printed, 0)
+end)
+
+test("held: instanceOnly holds outside a dungeon or raid, sends inside", function()
+  for _, it in ipairs({ "none", "pvp", "arena", "scenario", false }) do
+    local ctrl, env = setup({ mana = 30, group = PARTY }, function(p) p.instanceOnly = true end)
+    ctrl.instanceType = it or nil
+    sitDown(ctrl, env)
+    eq(#env.sent, 0, tostring(it))
+    eq(env.printed, { "[Drink] (outside a dungeon) Drinking — 30% mana" }, tostring(it))
+  end
+  for _, it in ipairs({ "party", "raid" }) do
+    local ctrl, env = setup({ mana = 30, group = PARTY }, function(p) p.instanceOnly = true end)
+    ctrl.instanceType = it
+    sitDown(ctrl, env)
+    eq(env.sent, { { "[Drink] Drinking — 30% mana", "PARTY" } }, it)
+    eq(#env.printed, 0, it)
+  end
+end)
+
+test("held: instanceOnly is off by default", function()
+  eq(ns.defaults.profile.instanceOnly, false)
+  local ctrl, env = setup({ mana = 30, group = PARTY })
+  ctrl.instanceType = "none"
+  sitDown(ctrl, env)
+  eq(env.sent, { { "[Drink] Drinking — 30% mana", "PARTY" } })
+end)
+
+test("held: paused tag wins over outside-a-dungeon", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY }, function(p) p.instanceOnly = true end)
+  ctrl.instanceType = "none"
+  ctrl.store.paused = true
+  sitDown(ctrl, env)
+  eq(env.printed, { "[Drink] (paused) Drinking — 30% mana" })
+end)
+
+test("held: the end-of-fight report is held too", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY }, function(p) p.report.enabled = true end)
+  ctrl.store.paused = true
+  fight(ctrl, env, 10)
+  eq(#env.sent, 0)
+  eq(env.printed, { "[Drink] (paused) Mana: 30%" })
+end)
+
+test("held: chat lockdown while paused says paused", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY, locked = true })
+  ctrl.store.paused = true
+  sitDown(ctrl, env)
+  eq(#env.sent, 0)
+  eq(env.printed, { "[Drink] (paused) Drinking — 30% mana" })
+end)
+
+test("held: forced channel you're not in stays silent while paused", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY }, function(p) p.announce.channel = "RAID" end)
+  ctrl.store.paused = true
+  sitDown(ctrl, env)
+  eq(#env.sent, 0); eq(#env.printed, 0)
+end)
+
+test("held: Ready follows where Drinking went (no late Ready after resume)", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY })
+  ctrl.store.paused = true
+  sitDown(ctrl, env)
+  ctrl.store.paused = nil                       -- /drink resume mid-drink
+  env.mana = 95; env.drinking = false; ctrl:OnAuraChanged(); env:advance(3)
+  eq(#env.sent, 0, "no Ready for a Drinking the group never saw")
+  eq(env.printed, { "[Drink] (paused) Drinking — 30% mana" })
+end)
+
+test("held: Drinking sent, then paused, Ready is held", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY }, function(p) p.ready.soloLocal = true end)
+  sitDown(ctrl, env)
+  ctrl.store.paused = true
+  env:advance(10)
+  env.mana = 95; env.drinking = false; ctrl:OnAuraChanged(); env:advance(3)
+  eq(env.sent, { { "[Drink] Drinking — 30% mana", "PARTY" } })
+  eq(env.printed, { "[Drink] (paused) Ready — 95% mana" })
+end)
+
+test("held: after a new fight, Ready goes to the group again once resumed", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY })
+  ctrl.store.paused = true
+  sitDown(ctrl, env)
+  ctrl.store.paused = nil
+  env.drinking = false; ctrl:OnAuraChanged(); env:advance(3)
+  fight(ctrl, env, 10)
+  env:advance(10)
+  sitDown(ctrl, env); env:advance(10)
+  env.mana = 95; env.drinking = false; ctrl:OnAuraChanged(); env:advance(3)
+  eq(env.sent, { { "[Drink] Drinking — 30% mana", "PARTY" }, { "[Drink] Ready — 95% mana", "PARTY" } })
+end)
+
+test("hidden: paused drinking sends nothing, shows the tagged % to me", function()
+  local ctrl, env = setup({ hiddenMana = true, group = PARTY })
+  ctrl.store.paused = true
+  sitDown(ctrl, env)
+  eq(#env.sent, 0)
+  eq(env.hiddenPrints, { "(paused) Drinking — %m% mana" })
+end)
+
+test("hidden: paused with soloLocal off shows nothing", function()
+  local ctrl, env = setup({ hiddenMana = true, group = PARTY }, function(p) p.announce.soloLocal = false end)
+  ctrl.store.paused = true
+  sitDown(ctrl, env)
+  eq(#env.sent, 0); eq(#env.hiddenPrints, 0)
+end)

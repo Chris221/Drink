@@ -35,6 +35,7 @@ function Controller.New(profile, env, store)
     -- A "break" is the time between two fights: one Drinking and one Ready post per break.
     announcedThisBreak = false,
     readyThisBreak = false,
+    drinkHeld = nil,      -- why this break's Drinking was kept from the group (Ready follows it)
     drinkToken = 0,       -- bumps on every drink start; the pull watcher only acts on its own drink
     lastRec = nil,        -- last recommended drink: what the drink stats assume I'm drinking
     lastRegen = nil,      -- mana regen when it was recommended, before sitting (see PrintDrinkStats)
@@ -75,6 +76,7 @@ function Controller:OnCombatStart()
   self.env.hideDrinkButton() -- runs before combat lockdown applies; never leave a stale button
   self.announcedThisBreak = false
   self.readyThisBreak = false
+  self.drinkHeld = nil
   if self.mageName then self:HideMage() end
 end
 
@@ -457,11 +459,13 @@ function Controller:MaybeReady()
   if env.inCombatNow() or env.groupInCombat() ~= false then return end -- unknown counts as fighting
   local pct = env.getManaPct()
   if pct then
-    if pct >= r.atLeast and self:Post(Logic.FormatMessage(r.template, pct), r.channel, r.soloLocal) then
+    -- Ready goes where this break's Drinking went: never to a group that didn't see Drinking.
+    if pct >= r.atLeast and self:Post(Logic.FormatMessage(r.template, pct), r.channel, r.soloLocal, self.drinkHeld) then
       self.readyThisBreak = true
     end
   elseif env.manaHidden() then
-    if not env.lowManaConfirmed() and self:PostHidden(r.template, r.channel, r.soloLocal, "Ready", false) then
+    if not env.lowManaConfirmed()
+      and self:PostHidden(r.template, r.channel, r.soloLocal, "Ready", false, self.drinkHeld) then
       self.readyThisBreak = true
     end
   end
@@ -490,16 +494,17 @@ function Controller:OnAuraChanged()
       self.drinkStartedAt = env.now()
     end
     if an.enabled and not self.announcedThisBreak then -- a 2nd drink in the same break stays quiet
-      local posted
+      local posted, held
       if hidden then
-        posted = self:PostHidden(an.template, an.channel, an.soloLocal, "Drinking", true)
+        posted, held = self:PostHidden(an.template, an.channel, an.soloLocal, "Drinking", true)
       -- Never at 100%: stat food / feasts named "Food & Drink" would otherwise spam the raid.
       elseif pct and pct < 100 and (an.below >= 100 or pct < an.below) then
-        posted = self:Post(Logic.FormatMessage(an.template, pct), an.channel, an.soloLocal)
+        posted, held = self:Post(Logic.FormatMessage(an.template, pct), an.channel, an.soloLocal)
       end
       if posted then
         self.announcedAt = env.now()
         self.announcedThisBreak = true
+        self.drinkHeld = held
       end
     end
     self:WatchForPull() -- before the stats, so nothing there can stop the watcher
@@ -530,37 +535,59 @@ function Controller:Outgoing(msg)
   return Logic.WithPrefix(self.p.chatPrefix, msg)
 end
 
--- soloLocal: when not in any group, show the message in my own chat window instead (never sent).
-function Controller:Post(msg, mode, soloLocal)
-  local env = self.env
-  local state = env.groupState() or {}
+-- Why group messages are kept from the group right now, or nil: "paused" (/drink pause),
+-- or "outside a dungeon" (only announce in dungeons and raids).
+function Controller:Held()
+  if self.store.paused then return "paused" end
+  if self.p.instanceOnly and self.instanceType ~= "party" and self.instanceType ~= "raid" then
+    return "outside a dungeon"
+  end
+  return nil
+end
+
+-- Where a message goes: channel, solo, held. A held message is handled as if I were solo.
+-- held: a reason to use in place of Held() (Ready follows its Drinking).
+function Controller:Route(mode, held)
+  local state = self.env.groupState() or {}
   local channel = Logic.PickChannel(mode, state)
   local solo = not (state.instance or state.raid or state.party)
-  if not channel and not (solo and soloLocal) then return false end
+  if channel then
+    held = held or self:Held()
+    if held then return nil, true, held end
+  end
+  return channel, solo, nil
+end
+
+-- soloLocal: when not in any group, show the message in my own chat window instead (never sent).
+-- Returns posted, held (the reason it was kept from the group, if it was).
+function Controller:Post(msg, mode, soloLocal, held)
+  local env = self.env
+  local channel, solo
+  channel, solo, held = self:Route(mode, held)
+  if not channel and not (solo and soloLocal) then return false, held end
   local now = env.now()
-  if self.lastPost and now - self.lastPost < self.p.dedupSeconds then return false end
+  if self.lastPost and now - self.lastPost < self.p.dedupSeconds then return false, held end
   self.lastPost = now
   if not channel then
-    env.print("[Drink] " .. msg)
+    env.print("[Drink] " .. (held and ("(" .. held .. ") ") or "") .. msg)
   elseif env.chatLocked() then
     env.print("[Drink] (chat locked) " .. msg)
   else
     env.sendChat(self:Outgoing(msg), channel)
   end
-  return true
+  return true, held
 end
 
 -- Hidden mana: the group gets the message without the number (secret values can't be sent).
 -- fallback: what to send if the template is nothing but the number.
 -- echoLocal: also show me the full line with the real %, drawn by the game (always when solo).
-function Controller:PostHidden(template, mode, soloLocal, fallback, echoLocal)
+function Controller:PostHidden(template, mode, soloLocal, fallback, echoLocal, held)
   local env = self.env
-  local state = env.groupState() or {}
-  local channel = Logic.PickChannel(mode, state)
-  local solo = not (state.instance or state.raid or state.party)
-  if not channel and not (solo and soloLocal) then return false end
+  local channel, solo
+  channel, solo, held = self:Route(mode, held)
+  if not channel and not (solo and soloLocal) then return false, held end
   local now = env.now()
-  if self.lastPost and now - self.lastPost < self.p.dedupSeconds then return false end
+  if self.lastPost and now - self.lastPost < self.p.dedupSeconds then return false, held end
   self.lastPost = now
   if channel then
     local msg = Logic.WithoutNumber(template, fallback or "Drinking")
@@ -570,8 +597,10 @@ function Controller:PostHidden(template, mode, soloLocal, fallback, echoLocal)
       env.sendChat(self:Outgoing(msg), channel)
     end
   end
-  if echoLocal or not channel then env.printHidden(template) end
-  return true
+  if echoLocal or not channel then
+    env.printHidden(held and ("(" .. held .. ") " .. template) or template)
+  end
+  return true, held
 end
 
 function Controller:Preview(kind)

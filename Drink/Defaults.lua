@@ -54,6 +54,7 @@ ns.defaults = {
     },
     dedupSeconds = 5,
     chatPrefix = "[Drink]", -- put before every message others see; "" = none
+    instanceOnly = false,   -- outside a dungeon or raid, group messages are handled as if solo
     recommend = {
       enabled = true,
       below = 80,          -- only recommend below this mana % (100 = always)
