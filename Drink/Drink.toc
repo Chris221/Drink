@@ -2,7 +2,7 @@
 ## Title: |cff33ccffDrink|r
 ## Notes: Drink alerts for anyone with mana: tells you when to drink after combat and announces it to your group.
 ## Author: Chris221221
-## Version: 1.1.0
+## Version: 1.2.0
 ## IconTexture: Interface\AddOns\Drink\Media\icon
 ## Category: Combat
 ## X-License: GNU GPL v3
