@@ -122,6 +122,7 @@ function Drink:OnEnable()
   self:RegisterEvent("UNIT_AURA")
   self:RegisterEvent("PLAYER_ENTERING_WORLD")
   self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+  self:RegisterEvent("GROUP_ROSTER_UPDATE") -- /drink pause ends when I leave the group
   if C_RestrictedActions then self:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED") end
   -- The game's Edit Mode also unlocks the alert and the drink button while it's open.
   if Compat.WatchEditMode then
@@ -150,11 +151,29 @@ function Drink:UNIT_AURA(_, unit)
   if unit == "player" then ctrl:OnAuraChanged() end
 end
 
+-- Group info isn't settled the moment I log in: check a pause a little later (not on /reload),
+-- and until then ignore roster updates, which can say "no group" before the group arrives.
+local LOGIN_GROUP_CHECK = 5
+local groupSettled = false
+
 function Drink:PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
   ctrl:SyncDrinking()
+  if isInitialLogin then
+    groupSettled = false
+    env.after(LOGIN_GROUP_CHECK, function()
+      groupSettled = true
+      ctrl:OnGroupChanged()
+    end)
+  elseif isReloadingUi then
+    groupSettled = true
+  end
   local _, instanceType = IsInInstance()
   ctrl:OnEnteringWorld(isReloadingUi and true or false, instanceType,
     Compat.InstanceName and Compat.InstanceName() or nil)
 end
 
 function Drink:ZONE_CHANGED_NEW_AREA() ctrl:OnZoneChanged() end
+
+function Drink:GROUP_ROSTER_UPDATE()
+  if groupSettled then ctrl:OnGroupChanged() end
+end
