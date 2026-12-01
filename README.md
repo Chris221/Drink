@@ -24,7 +24,7 @@ The moment combat ends you get an alert scaled to your mana:
 | Low | 20–49% | DRINK! | big orange text, ready-check sound |
 | CRITICAL | under 20% | DRINK! | huge pulsing red text, raid-warning sound, red screen-edge flash |
 
-Each tier's wording is yours to change in the options. It skips fights shorter than 3s and stays quiet at 100% mana or when you're dead. Optionally it waits until the whole group is out of combat.
+Each tier's wording is yours to change in the options. It skips fights shorter than 3s and stays quiet at 100% mana or when you're dead. Optionally it waits until the whole group is out of combat, or skips battlegrounds and arenas.
 
 ### Tell your group
 - **"[Drink] Drinking — 34% mana"** goes to instance, raid or party chat (picked for you) when you sit down, once per break. Never at full mana (buff food), and never again after a `/reload` mid-drink.

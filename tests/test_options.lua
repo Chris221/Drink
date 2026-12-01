@@ -357,3 +357,13 @@ test("options: usage mentions pause and resume; dungeon-only toggle exists", fun
   eq(found.type, "toggle")
   eq(found.name, "Only announce in dungeons and raids")
 end)
+
+test("options: no-alerts-in-PvP toggle on the Alert tab", function()
+  local found
+  for _, opt in ipairs(leaves(build().args.alert)) do
+    if opt.arg and table.concat(opt.arg, ".") == "alert.skipInPvP" then found = opt end
+  end
+  truthy(found, "alert.skipInPvP option on the Alert tab")
+  eq(found.type, "toggle")
+  eq(found.name, "No alerts in battlegrounds or arenas")
+end)
