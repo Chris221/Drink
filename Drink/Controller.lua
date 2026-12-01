@@ -500,6 +500,7 @@ function Controller:OnAuraChanged()
   local env = self.env
   if env.inCombatNow() then return end -- nobody drinks in combat; skip the scan (raid aura spam)
   local drinking, ends = env.isDrinking() -- ends: when the buff runs out, where the game says
+  if drinking == nil then return end -- the game is hiding my buffs: keep what I last knew
   if self.drinking == nil then
     self.drinking = drinking and true or false
     self.drinkEnds = drinking and ends or nil

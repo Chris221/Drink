@@ -157,6 +157,20 @@ test("controller: announce once per drinking session", function()
   eq(#env.sent, 2, "after a fight it is")
 end)
 
+test("controller: buffs the game hides don't count as standing up", function()
+  local ctrl, env = setup({ mana = 30, group = PARTY })
+  env.drinking = true; ctrl:OnAuraChanged()
+  eq(env.sent, { { "[Drink] Drinking — 30% mana", "PARTY" } })
+  env:advance(10)
+  env.mana = 95
+  env.drinking = nil; ctrl:OnAuraChanged() -- isDrinking() can't tell
+  env:advance(3)
+  eq(#env.sent, 1, "no Ready while the buff is hidden")
+  env.drinking = false; ctrl:OnAuraChanged()
+  env:advance(3)
+  eq(env.sent[2], { "[Drink] Ready — 95% mana", "PARTY" })
+end)
+
 test("controller: announce respects below threshold", function()
   local ctrl, env = setup({ mana = 60, group = PARTY }, function(p) p.announce.below = 50 end)
   env.drinking = true
