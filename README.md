@@ -32,6 +32,8 @@ Each tier's wording is yours to change in the options. It skips fights shorter t
 - **"PULL - stand up!"** on your screen if the group pulls while you're still sitting.
 - Optional end-of-fight mana report, `Mana: 42%`, when you finish a fight below 50%.
 - Solo? Both messages print just to you instead.
+- Questing with a group that doesn't need to know? `/drink pause` keeps Drinking, Ready and the mana report out of that group, and `/drink resume` turns them back on. The pause ends by itself when you leave the group, and survives a `/reload`.
+- Or turn on **Only announce in dungeons and raids** under **Options → Announcements**: in the open world, battlegrounds and arenas, messages are handled as if you were solo.
 - Everything sent to your group, and the whisper to a mage, starts with `[Drink]`. Change that prefix, or clear it, under **Options → Announcements**.
 - On Retail, if Blizzard's chat lockdown is on (boss fights, Mythic+), messages print locally instead of erroring.
 
@@ -89,6 +91,7 @@ Opening the game's **Edit Mode** unlocks the alert and the drink button so you c
 | `/drink test drink` | show the drink button for your current mana |
 | `/drink stock` | run the stock check now |
 | `/drink runs` | list your recent dungeon runs (`/drink runs clear` forgets them) |
+| `/drink pause` / `/drink resume` | stop or restart group messages for the group you're in (resumes by itself when you leave it) |
 | `/drink unlock` / `/drink lock` | move the alert and the drink button; drag the button's corner to resize it |
 | `/drink debug` | log mana readability and game restrictions to chat |
 
@@ -101,6 +104,10 @@ Drink not recognized? Add it under **Options → Drinks → Manual drink values*
 Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
 
 ## Changes
+### Changes in 1.1.0
+- `/drink pause` keeps Drinking, Ready and the mana report out of the group you're in; `/drink resume` turns them back on. The pause ends by itself when you leave the group and survives a `/reload`. While paused, each message follows its "Solo: only I see it" box, tagged `(paused)`
+- New option, **Only announce in dungeons and raids** (off by default): in the open world, battlegrounds and arenas, group messages are handled as if you were solo
+
 ### Changes in 1.0.1
 - Messages your group sees (and the whisper asking a mage for water) now start with a customizable prefix, `[Drink]` by default, then a space; leave it empty for none. Messages only you see are unchanged
 

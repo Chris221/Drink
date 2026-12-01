@@ -152,6 +152,8 @@ function ns.BuildOptions(getProfile)
         args = {
           chatPrefix = opt("input", { "chatPrefix" }, "Prefix for messages others see",
             { desc = "Put in front of everything Drink sends to group chat or whispers, followed by a space. Leave it empty for no prefix. Messages only you see are unchanged." }),
+          instanceOnly = opt("toggle", { "instanceOnly" }, "Only announce in dungeons and raids",
+            { width = "full", desc = "Outside a dungeon or raid, Drinking, Ready and the mana report are handled as if you were solo: each follows its \"Solo: only I see it\" box. Battlegrounds and arenas count as outside. To quiet just the group you're in, type /drink pause." }),
           announce = chatGroup("announce", "When I start drinking", {
             auraNames = opt("input", { "announce", "auraNames" }, "Drink buff names (one per line)",
               { multiline = 4, width = "full" },
@@ -253,7 +255,7 @@ function ns.BuildOptions(getProfile)
   }
 end
 
-local USAGE = "|cff33ccffDrink|r: /drink (options), /drink test <fyi, heads, low, critical, unknown, announce, report, ready, drink>, /drink stock, /drink runs, /drink lock, /drink unlock, /drink debug"
+local USAGE = "|cff33ccffDrink|r: /drink (options), /drink test <fyi, heads, low, critical, unknown, announce, report, ready, drink>, /drink stock, /drink runs, /drink pause, /drink resume, /drink lock, /drink unlock, /drink debug"
 
 -- Returns nothing; `say` prints user-facing messages.
 function ns.HandleSlash(input, say)
@@ -283,6 +285,21 @@ function ns.HandleSlash(input, say)
     end
     say("|cff33ccffDrink|r: dungeon runs on this character")
     for _, line in ipairs(lines) do say(line) end
+  elseif cmd == "pause" then
+    local ctrl = ns.ctrl and ns.ctrl()
+    if not ctrl then return end
+    local result = ctrl:Pause()
+    if result == "paused" then
+      say("|cff33ccffDrink|r: group messages paused until you leave this group (/drink resume).")
+    elseif result == "solo" then
+      say("|cff33ccffDrink|r: not in a group, nothing to pause.")
+    else
+      say("|cff33ccffDrink|r: already paused (/drink resume).")
+    end
+  elseif cmd == "resume" then
+    local ctrl = ns.ctrl and ns.ctrl()
+    if not ctrl then return end
+    say(ctrl:Resume() and "|cff33ccffDrink|r: group messages back on." or "|cff33ccffDrink|r: not paused.")
   elseif cmd == "lock" or cmd == "unlock" then
     if ns.Alert then ns.Alert.SetLocked(cmd == "lock") end
     if ns.NotifyOptionsChanged then ns.NotifyOptionsChanged() end

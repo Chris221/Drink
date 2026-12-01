@@ -1,6 +1,10 @@
 # [Drink](https://www.curseforge.com/wow/addons/drink)
 
 ## Changes
+### Changes in 1.1.0
+- `/drink pause` keeps Drinking, Ready and the mana report out of the group you're in; `/drink resume` turns them back on. The pause ends by itself when you leave the group and survives a `/reload`. While paused, each message follows its "Solo: only I see it" box, tagged `(paused)`
+- New option, **Only announce in dungeons and raids** (off by default): in the open world, battlegrounds and arenas, group messages are handled as if you were solo
+
 ### Changes in 1.0.1
 - Messages your group sees (and the whisper asking a mage for water) now start with a customizable prefix, `[Drink]` by default, then a space; leave it empty for none. Messages only you see are unchanged
 

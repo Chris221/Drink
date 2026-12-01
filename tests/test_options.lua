@@ -320,3 +320,40 @@ test("options: drink buff names come after the announcement's own settings", fun
   truthy(g.auraNames.order > g.template.order and g.auraNames.order > g.test.order,
     "auraNames order " .. g.auraNames.order .. " vs template " .. g.template.order)
 end)
+
+test("options: /drink pause and /drink resume talk to the controller", function()
+  local results = { "paused", "solo", "already" }
+  local i, resumed = 0, { true, false }
+  ns.ctrl = function() return {
+    Pause = function() i = i + 1; return results[i] end,
+    Resume = function() return table.remove(resumed, 1) end,
+  } end
+  local printed = {}
+  local say = function(m) printed[#printed + 1] = m end
+  for _ = 1, 3 do ns.HandleSlash("pause", say) end
+  ns.HandleSlash("resume", say); ns.HandleSlash("RESUME", say)
+  eq(printed, {
+    "|cff33ccffDrink|r: group messages paused until you leave this group (/drink resume).",
+    "|cff33ccffDrink|r: not in a group, nothing to pause.",
+    "|cff33ccffDrink|r: already paused (/drink resume).",
+    "|cff33ccffDrink|r: group messages back on.",
+    "|cff33ccffDrink|r: not paused.",
+  })
+  ns.ctrl = nil
+  ns.HandleSlash("pause", say); ns.HandleSlash("resume", say)
+  eq(#printed, 5, "no controller: nothing")
+end)
+
+test("options: usage mentions pause and resume; dungeon-only toggle exists", function()
+  local printed = {}
+  ns.HandleSlash("dance", function(m) printed[#printed + 1] = m end)
+  truthy(printed[1]:find("/drink pause", 1, true), "usage mentions /drink pause")
+  truthy(printed[1]:find("/drink resume", 1, true), "usage mentions /drink resume")
+  local found
+  for _, opt in ipairs(leaves(build())) do
+    if opt.arg and table.concat(opt.arg, ".") == "instanceOnly" then found = opt end
+  end
+  truthy(found, "instanceOnly option")
+  eq(found.type, "toggle")
+  eq(found.name, "Only announce in dungeons and raids")
+end)
