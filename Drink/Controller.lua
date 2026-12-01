@@ -361,6 +361,31 @@ end
 function Controller:RunLines() return ns.Tally.List(self.store) end
 function Controller:ForgetRuns() ns.Tally.Clear(self.store) end
 
+-- /drink pause: keep group messages from the group I'm in until I leave it (see Held).
+-- Saved per character, so a /reload mid-dungeon keeps it.
+function Controller:IsPaused() return self.store.paused == true end
+
+function Controller:Pause()
+  if self.store.paused then return "already" end
+  if not inGroup(self.env.groupState()) then return "solo" end
+  self.store.paused = true
+  return "paused"
+end
+
+function Controller:Resume()
+  if not self.store.paused then return false end
+  self.store.paused = nil
+  return true
+end
+
+-- Group changed (roster update, or a while after logging in): out of every group, the pause ends.
+function Controller:OnGroupChanged()
+  if self.store.paused and not inGroup(self.env.groupState()) then
+    self.store.paused = nil
+    self.env.print("|cff33ccffDrink|r: group messages back on (left the group).")
+  end
+end
+
 -- Ask a mage for water ----------------------------------------------------------
 -- Only ever offers a button. Nothing is sent until the user clicks it (RequestWater).
 
