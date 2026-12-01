@@ -237,6 +237,17 @@ test("load: glue resumes a pause when out of every group", function()
     addon:OnInitialize()
     db.char.paused = true
 
+    grouped = false -- logging in: group info isn't in yet
+    addon:GROUP_ROSTER_UPDATE("GROUP_ROSTER_UPDATE")
+    eq(db.char.paused, true, "a roster update before the world loads doesn't count")
+    addon:PLAYER_ENTERING_WORLD("PLAYER_ENTERING_WORLD", true, false)
+    addon:GROUP_ROSTER_UPDATE("GROUP_ROSTER_UPDATE")
+    eq(db.char.paused, true, "nor one in the first seconds after logging in")
+    grouped = true
+    runTimers()
+    eq(db.char.paused, true, "still grouped after the login check: still paused")
+    eq(#lines, 0)
+
     addon:GROUP_ROSTER_UPDATE("GROUP_ROSTER_UPDATE")
     eq(db.char.paused, true, "still grouped: still paused")
 

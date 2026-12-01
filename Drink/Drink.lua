@@ -151,13 +151,21 @@ function Drink:UNIT_AURA(_, unit)
   if unit == "player" then ctrl:OnAuraChanged() end
 end
 
--- Group info isn't settled the moment I log in: check a pause a little later (not on /reload).
+-- Group info isn't settled the moment I log in: check a pause a little later (not on /reload),
+-- and until then ignore roster updates, which can say "no group" before the group arrives.
 local LOGIN_GROUP_CHECK = 5
+local groupSettled = false
 
 function Drink:PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
   ctrl:SyncDrinking()
   if isInitialLogin then
-    env.after(LOGIN_GROUP_CHECK, function() ctrl:OnGroupChanged() end)
+    groupSettled = false
+    env.after(LOGIN_GROUP_CHECK, function()
+      groupSettled = true
+      ctrl:OnGroupChanged()
+    end)
+  elseif isReloadingUi then
+    groupSettled = true
   end
   local _, instanceType = IsInInstance()
   ctrl:OnEnteringWorld(isReloadingUi and true or false, instanceType,
@@ -166,4 +174,6 @@ end
 
 function Drink:ZONE_CHANGED_NEW_AREA() ctrl:OnZoneChanged() end
 
-function Drink:GROUP_ROSTER_UPDATE() ctrl:OnGroupChanged() end
+function Drink:GROUP_ROSTER_UPDATE()
+  if groupSettled then ctrl:OnGroupChanged() end
+end
