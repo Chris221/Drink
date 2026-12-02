@@ -175,23 +175,25 @@ end
 -- BugGrabber is present: listen on every channel it might use, then scan what it already holds.
 function Reporter:hookBugGrabber(bg)
   local env = self.env
-  local viaRegistry, viaCallbacks = false, false
+  local viaCallbacks = false
 
+  -- v12 fires this. v11 never does, even on clients where EventRegistry exists.
   local er = env.eventRegistry()
   if type(er) == "table" and type(er.RegisterCallback) == "function" and type(bg.GetErrorByID) == "function" then
-    viaRegistry = pcall(er.RegisterCallback, er, "BugGrabber.BugGrabbed",
+    pcall(er.RegisterCallback, er, "BugGrabber.BugGrabbed",
       function(_, id) self:guard(Reporter.fromID, bg, id) end, self)
   end
 
-  if type(bg.RegisterCallback) ~= "function" and type(bg.setupCallbacks) == "function" then
-    pcall(bg.setupCallbacks)
-  end
+  -- v11's CallbackHandler event, only when a display addon has already set it up. Never call
+  -- BugGrabber.setupCallbacks(): registering this event tells v11 a display exists, which
+  -- silences its own chat notice for every addon's errors.
   if type(bg.RegisterCallback) == "function" then
     viaCallbacks = pcall(bg.RegisterCallback, self, "BugGrabber_BugGrabbed",
       function(_, obj) self:guard(Reporter.deliver, obj) end)
   end
 
-  if not viaRegistry and not viaCallbacks then
+  -- Without the CallbackHandler channel, poll; on v12 the (object, counter) dedupe keeps it cheap.
+  if not viaCallbacks then
     env.ticker(POLL_SECONDS, function() self:guard(Reporter.scan, bg) end)
   end
 

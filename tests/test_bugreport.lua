@@ -40,12 +40,12 @@ local function fakeEventRegistry()
   return er
 end
 
--- BugGrabber stand-in. o.byId: has GetErrorByID. o.callbacks: setupCallbacks makes
--- RegisterCallback appear (v11 with CallbackHandler loaded). o.setupOnly: setupCallbacks
--- exists but CallbackHandler is missing, so nothing appears.
+-- BugGrabber stand-in. o.byId: has GetErrorByID. o.callbacks: v11 with CallbackHandler
+-- loadable, so setupCallbacks WOULD make RegisterCallback appear (the reporter must never call
+-- it). o.preRegistered: a display addon already ran setupCallbacks, so RegisterCallback exists.
 local function fakeBugGrabber(o)
   o = o or {}
-  local bg = { db = {}, session = 7, setupCalls = 0 }
+  local bg = { db = {}, session = 7, setupCalls = 0, registers = 0 }
   function bg:GetDB() return self.db end
   function bg:GetSessionId() return self.session end
   if o.byId then
@@ -53,15 +53,20 @@ local function fakeBugGrabber(o)
       for i = #self.db, 1, -1 do if tostring(self.db[i]) == id then return self.db[i] end end
     end
   end
-  if o.callbacks or o.setupOnly then
-    function bg.setupCallbacks()
-      bg.setupCalls = bg.setupCalls + 1
-      if o.callbacks then
-        bg.cbs = {}
-        function bg.RegisterCallback(owner, event, method) bg.cbs[#bg.cbs + 1] = { owner, event, method } end
-      end
+  local function makeRegister()
+    bg.cbs = {}
+    function bg.RegisterCallback(owner, event, method)
+      bg.registers = bg.registers + 1
+      bg.cbs[#bg.cbs + 1] = { owner, event, method }
     end
   end
+  if o.callbacks or o.preRegistered then
+    function bg.setupCallbacks()
+      bg.setupCalls = bg.setupCalls + 1
+      if not bg.RegisterCallback then makeRegister() end
+    end
+  end
+  if o.preRegistered then makeRegister() end
   -- CallbackHandler calls a function method as method(eventname, ...).
   function bg.fire(event, ...)
     for _, c in ipairs(bg.cbs or {}) do if c[2] == event then c[3](event, ...) end end
@@ -177,14 +182,19 @@ test("bugreport: buggrabber v12 path", function()
   eq(env.setCalls, 0)
   eq(stackOf(st.recent[1]), "stack line")
   eq(payloadOf(st.recent[1]):find("LOCALS-SECRET", 1, true), nil)
-  eq(#env.tickers, 0)
+  -- No CallbackHandler channel, so the poller runs too (Ruling A4).
+  eq(#env.tickers, 1)
 end)
 
-test("bugreport: buggrabber v11 path (realistic)", function()
-  local bg = fakeBugGrabber({ byId = true, callbacks = true })
+test("bugreport: buggrabber v11 with a display addon (realistic)", function()
+  -- v11.2.7 on modern Classic: EventRegistry and GetErrorByID exist, but only the
+  -- CallbackHandler event fires. BugSack already made RegisterCallback appear.
+  local bg = fakeBugGrabber({ byId = true, preRegistered = true })
   local er = fakeEventRegistry()
   local _, env, st = start({ env = { bg = bg, er = er } })
-  eq(bg.setupCalls, 1)
+  eq(bg.setupCalls, 0)
+  eq(bg.registers, 1)
+  eq(#env.tickers, 0)
   local e = bg:grab(OWN, "s")
   bg.fire("BugGrabber_BugGrabbed", e)
   eq(#st.recent, 1)
@@ -192,8 +202,27 @@ test("bugreport: buggrabber v11 path (realistic)", function()
   eq(env.setCalls, 0)
 end)
 
-test("bugreport: both channels fire gives one capture", function()
+test("bugreport: buggrabber v11 without a display addon polls", function()
+  -- CallbackHandler is loadable (Drink embeds it), but nobody has called setupCallbacks.
+  -- Calling it would silence BugGrabber's chat notice for every addon, so the reporter polls.
   local bg = fakeBugGrabber({ byId = true, callbacks = true })
+  local er = fakeEventRegistry()
+  local _, env, st = start({ env = { bg = bg, er = er } })
+  eq(bg.setupCalls, 0)
+  eq(bg.RegisterCallback, nil)
+  eq(bg.registers, 0)
+  eq(#env.tickers, 1)
+  eq(env.tickers[1].seconds, 5)
+  bg:grab(OWN, "s")
+  eq(#st.recent, 0)
+  env.tick()
+  eq(#st.recent, 1)
+  eq(#env.prompts, 1)
+  eq(env.setCalls, 0)
+end)
+
+test("bugreport: both channels fire gives one capture", function()
+  local bg = fakeBugGrabber({ byId = true, preRegistered = true })
   local er = fakeEventRegistry()
   local _, env, st = start({ env = { bg = bg, er = er } })
   local e = bg:grab(OWN, "s")
@@ -205,9 +234,9 @@ test("bugreport: both channels fire gives one capture", function()
 end)
 
 test("bugreport: polling fallback", function()
-  local bg = fakeBugGrabber({ setupOnly = true })
+  local bg = fakeBugGrabber({ callbacks = true })
   local _, env, st = start({ env = { bg = bg } })
-  eq(bg.setupCalls, 1)
+  eq(bg.setupCalls, 0)
   eq(#env.tickers, 1)
   eq(env.tickers[1].seconds, 5)
   bg:grab(FOREIGN)
