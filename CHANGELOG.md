@@ -2,7 +2,7 @@
 
 ## Changes
 ### Unreleased
-- Drink now offers to copy an error report when it hits a bug. Paste it at chrissiena.com/bugs. Use `/drink bug` to see the last one
+- Drink now offers to copy an error report when it hits a bug. Paste it at chrissiena.com/bugs. Use `/drink bug` to copy your recent ones (up to 5) and paste them together
 
 ### Changes in 1.2.0
 - New option, **No alerts in battlegrounds or arenas** (off by default, under **Alert**): skips the after-fight mana alert there. The drink button still shows

@@ -8,6 +8,7 @@ local BugReport = {}
 ns.BugReport = BugReport
 
 local HINT = "Press Ctrl+C, then paste it at chrissiena.com/bugs"
+local HINT_ALL = "Press Ctrl+C, then paste them all at chrissiena.com/bugs"
 local MAX_RECENT = 5
 local POLL_SECONDS = 5
 local MAX_PROMPTS = 3 -- per session (Ruling A8)
@@ -192,8 +193,8 @@ function Reporter:onCombat()
   self.env.hideCopy()
 end
 
-function Reporter:showCopy(report)
-  self.env.showCopy(report, HINT)
+function Reporter:showCopy(report, hint)
+  self.env.showCopy(report, hint or HINT)
 end
 
 -- A BugGrabber error object. The same object comes back on every repeat with a higher counter,
@@ -314,8 +315,15 @@ function Reporter:runSlash(args, say)
   -- Replies never name the addon: the host's say adds its own prefix.
   if cmd == "" or cmd == "show" then
     self:refresh()
-    if st.recent[1] then
-      self:showCopy(st.recent[1])
+    -- Every saved report (up to MAX_RECENT), newest first, one per line: the site takes them in one paste.
+    local reports = {}
+    for i = 1, math.min(#st.recent, MAX_RECENT) do
+      if type(st.recent[i]) == "string" then reports[#reports + 1] = st.recent[i] end
+    end
+    if #reports > 1 then
+      self:showCopy(table.concat(reports, "\n"), HINT_ALL)
+    elseif reports[1] then
+      self:showCopy(reports[1])
     else
       say("No errors captured.")
     end

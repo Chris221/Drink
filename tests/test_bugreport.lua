@@ -415,6 +415,23 @@ test("bugreport: recent capped at 5, newest first", function()
   eq(field(st.recent[5], "message"), "Interface/AddOns/Drink/X.lua:1: boomc")
 end)
 
+-- The site takes up to 5 reports in one paste, one per line: /<addon> bug hands over all of them.
+test("bugreport: show copies every saved report, one per line", function()
+  local r, env, st = start()
+  r:Capture("Interface/AddOns/Drink/A.lua:1: first", "")
+  r:Capture("Interface/AddOns/Drink/B.lua:2: second", "")
+  r:Capture("Interface/AddOns/Drink/C.lua:3: third", "")
+  r:HandleSlash("show", function() end)
+  eq(env.copies[#env.copies], {
+    text = st.recent[1] .. "\n" .. st.recent[2] .. "\n" .. st.recent[3],
+    hint = "Press Ctrl+C, then paste them all at chrissiena.com/bugs",
+  })
+  -- A prompt still offers only its own report.
+  env.prompts[1].onCopy()
+  eq(env.copies[#env.copies].hint, HINT)
+  truthy(not env.copies[#env.copies].text:find("\n", 1, true), "one report only")
+end)
+
 test("bugreport: dev flag in report", function()
   local r, _, st = start()
   local said, say = sayer()
