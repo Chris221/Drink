@@ -34,7 +34,7 @@ end)
 
 test("load: toc file order and existence", function()
   local files = tocFiles()
-  eq(files, { "embeds.xml", "Logic.lua", "Drinks.lua", "Tally.lua", "Defaults.lua", "Compat.lua", "Controller.lua",
+  eq(files, { "embeds.xml", "BugReportCore.lua", "BugReport.lua", "Logic.lua", "Drinks.lua", "Tally.lua", "Defaults.lua", "Compat.lua", "Controller.lua",
     "Alert.lua", "DrinkButton.lua", "Options.lua", "Drink.lua" })
   for _, f in ipairs(files) do truthy(exists("Drink/" .. f), "missing Drink/" .. f) end
 end)
@@ -91,7 +91,7 @@ test("load: glue env implements the full controller env contract", function()
   end
   local ok, err = pcall(function()
     local ns = {}
-    for _, f in ipairs({ "Logic", "Drinks", "Defaults", "Compat", "Controller", "Drink" }) do
+    for _, f in ipairs({ "BugReportCore", "BugReport", "Logic", "Drinks", "Defaults", "Compat", "Controller", "Drink" }) do
       load_addon(ns, "Drink/" .. f .. ".lua")
     end
     addon:OnInitialize()
@@ -130,7 +130,7 @@ test("load: glue passes Edit Mode opening and closing on to the alert", function
   end
   local ok, err = pcall(function()
     local ns = {}
-    for _, f in ipairs({ "Logic", "Drinks", "Defaults", "Compat", "Controller", "Drink" }) do
+    for _, f in ipairs({ "BugReportCore", "BugReport", "Logic", "Drinks", "Defaults", "Compat", "Controller", "Drink" }) do
       load_addon(ns, "Drink/" .. f .. ".lua")
     end
     addon:OnInitialize()

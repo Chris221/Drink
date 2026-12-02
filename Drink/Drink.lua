@@ -117,6 +117,11 @@ function Drink:OnInitialize()
 end
 
 function Drink:OnEnable()
+  -- Catches Drink's own Lua errors and offers a copyable report; guards its own failures.
+  ns.bugReporter = ns.BugReport.Start{
+    folder = ADDON, title = "Drink", slash = "drink",
+    state = function() return self.db.global.bugReport end,
+  }
   self:RegisterEvent("PLAYER_REGEN_DISABLED")
   self:RegisterEvent("PLAYER_REGEN_ENABLED")
   self:RegisterEvent("UNIT_AURA")

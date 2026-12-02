@@ -367,3 +367,25 @@ test("options: no-alerts-in-PvP toggle on the Alert tab", function()
   eq(found.type, "toggle")
   eq(found.name, "No alerts in battlegrounds or arenas")
 end)
+
+test("options: /drink bug hands the rest to the bug reporter; usage mentions it", function()
+  local calls = {}
+  ns.bugReporter = { HandleSlash = function(_, rest, say) calls[#calls + 1] = rest; say("ok") end }
+  local printed = {}
+  local say = function(m) printed[#printed + 1] = m end
+  ns.HandleSlash("bug dev", say)
+  ns.HandleSlash("bug", say)
+  ns.HandleSlash("  BUG   Crash  ", say)
+  eq(calls, { "dev", "", "Crash" })
+  ns.bugReporter = nil
+  ns.HandleSlash("bug dev", say) -- OnEnable hasn't run: harmless
+  eq(#calls, 3)
+  local usage = {}
+  ns.HandleSlash("dance", function(m) usage[#usage + 1] = m end)
+  truthy(usage[1]:find("/drink bug", 1, true), "usage mentions /drink bug")
+end)
+
+test("defaults: global.bugReport starts with prompts on, dev off", function()
+  eq(ns.defaults.global, { bugReport = { never = false, dev = false, recent = {} } })
+  truthy(ns.defaults.profile and ns.defaults.char, "profile and char kept")
+end)

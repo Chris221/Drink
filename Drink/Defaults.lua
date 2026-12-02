@@ -73,4 +73,6 @@ ns.defaults = {
   },
   -- Per character: the open dungeon run and the finished ones (see Tally.lua).
   char = { runs = {} },
+  -- Account-wide: the bug reporter's switches and last errors (see BugReport.lua).
+  global = { bugReport = { never = false, dev = false, recent = {} } },
 }

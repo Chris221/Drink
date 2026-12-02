@@ -13,6 +13,8 @@
 ## SavedVariables: DrinkDB
 
 embeds.xml
+BugReportCore.lua
+BugReport.lua
 Logic.lua
 Drinks.lua
 Tally.lua

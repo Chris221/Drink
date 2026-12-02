@@ -1,6 +1,9 @@
 # [Drink](https://www.curseforge.com/wow/addons/drink)
 
 ## Changes
+### Unreleased
+- Drink now offers to copy an error report when it hits a bug. Paste it at chrissiena.com/bugs. Use `/drink bug` to see the last one
+
 ### Changes in 1.2.0
 - New option, **No alerts in battlegrounds or arenas** (off by default, under **Alert**): skips the after-fight mana alert there. The drink button still shows
 - Fixed a stream of Lua errors in battlegrounds on WoW Forever, where the game hides your buffs from addons. Drink now just can't tell you're drinking there, so it no longer posts Drinking or Ready mid-match
