@@ -91,7 +91,8 @@ function Reporter:store(entry)
   while #recent > MAX_RECENT do table.remove(recent) end
 end
 
-function Reporter:capture(message, stack, source)
+-- add: occurrences this delivery stands for (default 1).
+function Reporter:capture(message, stack, source, add)
   local env = self.env
   if type(message) ~= "string" or env.issecret(message) then return end
   if type(stack) ~= "string" or env.issecret(stack) then stack = "" end
@@ -101,7 +102,7 @@ function Reporter:capture(message, stack, source)
   -- Session dedupe on the raw message: repeats only bump the count.
   local entry = self.seen[message]
   if entry then
-    entry.count = entry.count + 1
+    entry.count = entry.count + (add or 1)
     self:store(entry)
     return
   end
@@ -135,15 +136,21 @@ function Reporter:setNever()
   self:state().never = true
 end
 
--- A BugGrabber error object. The same object arrives again on every repeat with a higher
--- counter, and possibly on two channels at once; (object, counter) pairs are delivered once.
+-- A BugGrabber error object. The same object comes back on every repeat with a higher counter,
+-- from the event and from polling; delivered[obj] remembers the counter last seen.
 function Reporter:deliver(obj)
   if type(obj) ~= "table" then return end
-  local mark = obj.counter
-  if mark == nil then mark = true end
-  if self.delivered[obj] == mark then return end
-  self.delivered[obj] = mark
-  self:capture(obj.message, obj.stack, "buggrabber") -- never obj.locals
+  local counter = obj.counter
+  if type(counter) ~= "number" then counter = false end
+  local last = self.delivered[obj]
+  -- First sighting counts once: BugGrabber keeps counters across sessions.
+  local add = 1
+  if last ~= nil then
+    if not counter or not last or counter <= last then return end
+    add = counter - last -- a poll can cover several occurrences
+  end
+  self.delivered[obj] = counter
+  self:capture(obj.message, obj.stack, "buggrabber", add) -- never obj.locals
 end
 
 function Reporter:fromID(bg, id)
@@ -175,8 +182,6 @@ end
 -- BugGrabber is present: listen on every channel it might use, then scan what it already holds.
 function Reporter:hookBugGrabber(bg)
   local env = self.env
-  local viaCallbacks = false
-
   -- v12 fires this. v11 never does, even on clients where EventRegistry exists.
   local er = env.eventRegistry()
   if type(er) == "table" and type(er.RegisterCallback) == "function" and type(bg.GetErrorByID) == "function" then
@@ -184,20 +189,22 @@ function Reporter:hookBugGrabber(bg)
       function(_, id) self:guard(Reporter.fromID, bg, id) end, self)
   end
 
-  -- v11's CallbackHandler event, only when a display addon has already set it up. Never call
-  -- BugGrabber.setupCallbacks(): registering this event tells v11 a display exists, which
-  -- silences its own chat notice for every addon's errors.
-  if type(bg.RegisterCallback) == "function" then
-    viaCallbacks = pcall(bg.RegisterCallback, self, "BugGrabber_BugGrabbed",
-      function(_, obj) self:guard(Reporter.deliver, obj) end)
-  end
-
-  -- Without the CallbackHandler channel, poll; on v12 the (object, counter) dedupe keeps it cheap.
-  if not viaCallbacks then
-    env.ticker(POLL_SECONDS, function() self:guard(Reporter.scan, bg) end)
-  end
+  -- v11 is covered by polling alone. Never register BugGrabber_BugGrabbed (nor call
+  -- setupCallbacks): any listener makes v11 believe a display addon is present, which silences
+  -- its own "error detected" chat line for every addon's errors. On v12 the poll is a cheap
+  -- backstop: objects already delivered at their current counter are skipped.
+  env.ticker(POLL_SECONDS, function() self:guard(Reporter.scan, bg) end)
 
   self:guard(Reporter.scan, bg) -- errors from before Start (Start runs at PLAYER_LOGIN)
+end
+
+-- Runs inside guard. The stack is taken here so a failing debugstack can't skip prev; the
+-- extra frames this adds (this file, pcall) carry no other addon's path, and capture drops
+-- every BugReport.lua line, so they can't make a foreign error look like ours.
+function Reporter:fromHandler(msg)
+  local ok, stack = pcall(self.env.debugstack, 3)
+  if not ok then stack = "" end
+  self:capture(msg, stack, "handler")
 end
 
 -- No BugGrabber: chain the error handler (never swallowing errors) and catch blocked actions.
@@ -205,8 +212,7 @@ function Reporter:hookHandler()
   local env = self.env
   local prev = env.geterrorhandler()
   env.seterrorhandler(function(msg, ...)
-    -- Called directly here, not in a helper, so level 3 skips this handler's own frame.
-    self:guard(Reporter.capture, msg, env.debugstack(3), "handler")
+    self:guard(Reporter.fromHandler, msg) -- nothing here can stop prev from running
     if prev then return prev(msg, ...) end
   end)
   local function onBlocked(event, addonName, func) self:guard(Reporter.fromBlocked, event, addonName, func) end

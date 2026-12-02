@@ -41,8 +41,8 @@ local function fakeEventRegistry()
 end
 
 -- BugGrabber stand-in. o.byId: has GetErrorByID. o.callbacks: v11 with CallbackHandler
--- loadable, so setupCallbacks WOULD make RegisterCallback appear (the reporter must never call
--- it). o.preRegistered: a display addon already ran setupCallbacks, so RegisterCallback exists.
+-- loadable. v11 runs setupCallbacks itself on ADDON_LOADED / PLAYER_LOGIN, so RegisterCallback
+-- already exists when Start runs. The reporter must never register on it nor call setupCallbacks.
 local function fakeBugGrabber(o)
   o = o or {}
   local bg = { db = {}, session = 7, setupCalls = 0, registers = 0 }
@@ -53,31 +53,26 @@ local function fakeBugGrabber(o)
       for i = #self.db, 1, -1 do if tostring(self.db[i]) == id then return self.db[i] end end
     end
   end
-  local function makeRegister()
+  if o.callbacks then
     bg.cbs = {}
+    function bg.setupCallbacks() bg.setupCalls = bg.setupCalls + 1 end
     function bg.RegisterCallback(owner, event, method)
       bg.registers = bg.registers + 1
       bg.cbs[#bg.cbs + 1] = { owner, event, method }
     end
   end
-  if o.callbacks or o.preRegistered then
-    function bg.setupCallbacks()
-      bg.setupCalls = bg.setupCalls + 1
-      if not bg.RegisterCallback then makeRegister() end
-    end
-  end
-  if o.preRegistered then makeRegister() end
   -- CallbackHandler calls a function method as method(eventname, ...).
   function bg.fire(event, ...)
     for _, c in ipairs(bg.cbs or {}) do if c[2] == event then c[3](event, ...) end end
   end
   -- Like BugGrabber: a repeat bumps the counter on the existing entry.
-  function bg:grab(message, stack, session)
+  -- counter: start value for a new entry (BugGrabber carries counters across sessions).
+  function bg:grab(message, stack, session, counter)
     for _, e in ipairs(self.db) do
       if e.message == message then e.counter = e.counter + 1; return e end
     end
     local e = { message = message, stack = stack or "", locals = "LOCALS-SECRET", session = session or self.session,
-      time = 0, counter = 1 }
+      time = 0, counter = counter or 1 }
     self.db[#self.db + 1] = e
     return e
   end
@@ -182,38 +177,23 @@ test("bugreport: buggrabber v12 path", function()
   eq(env.setCalls, 0)
   eq(stackOf(st.recent[1]), "stack line")
   eq(payloadOf(st.recent[1]):find("LOCALS-SECRET", 1, true), nil)
-  -- No CallbackHandler channel, so the poller runs too (Ruling A4).
+  -- The poller always runs alongside (Ruling A5).
   eq(#env.tickers, 1)
 end)
 
-test("bugreport: buggrabber v11 with a display addon (realistic)", function()
-  -- v11.2.7 on modern Classic: EventRegistry and GetErrorByID exist, but only the
-  -- CallbackHandler event fires. BugSack already made RegisterCallback appear.
-  local bg = fakeBugGrabber({ byId = true, preRegistered = true })
-  local er = fakeEventRegistry()
-  local _, env, st = start({ env = { bg = bg, er = er } })
-  eq(bg.setupCalls, 0)
-  eq(bg.registers, 1)
-  eq(#env.tickers, 0)
-  local e = bg:grab(OWN, "s")
-  bg.fire("BugGrabber_BugGrabbed", e)
-  eq(#st.recent, 1)
-  eq(#env.prompts, 1)
-  eq(env.setCalls, 0)
-end)
-
-test("bugreport: buggrabber v11 without a display addon polls", function()
-  -- CallbackHandler is loadable (Drink embeds it), but nobody has called setupCallbacks.
-  -- Calling it would silence BugGrabber's chat notice for every addon, so the reporter polls.
+test("bugreport: buggrabber v11 path (realistic) polls, never registers", function()
+  -- v11.2.7 on modern Classic: EventRegistry and GetErrorByID exist but never fire, and
+  -- RegisterCallback already exists (BugGrabber ran setupCallbacks itself). Registering would
+  -- silence BugGrabber's chat notice for every addon, so the reporter only polls.
   local bg = fakeBugGrabber({ byId = true, callbacks = true })
   local er = fakeEventRegistry()
   local _, env, st = start({ env = { bg = bg, er = er } })
   eq(bg.setupCalls, 0)
-  eq(bg.RegisterCallback, nil)
   eq(bg.registers, 0)
   eq(#env.tickers, 1)
   eq(env.tickers[1].seconds, 5)
-  bg:grab(OWN, "s")
+  local e = bg:grab(OWN, "s")
+  bg.fire("BugGrabber_BugGrabbed", e)
   eq(#st.recent, 0)
   env.tick()
   eq(#st.recent, 1)
@@ -221,16 +201,49 @@ test("bugreport: buggrabber v11 without a display addon polls", function()
   eq(env.setCalls, 0)
 end)
 
-test("bugreport: both channels fire gives one capture", function()
-  local bg = fakeBugGrabber({ byId = true, preRegistered = true })
+test("bugreport: event then poll of the same occurrence gives one capture", function()
+  local bg = fakeBugGrabber({ byId = true, callbacks = true })
   local er = fakeEventRegistry()
   local _, env, st = start({ env = { bg = bg, er = er } })
   local e = bg:grab(OWN, "s")
   er:TriggerEvent("BugGrabber.BugGrabbed", tostring(e))
-  bg.fire("BugGrabber_BugGrabbed", e)
+  env.tick()
   eq(#env.prompts, 1)
   eq(#st.recent, 1)
   eq(field(st.recent[1], "count"), "1")
+end)
+
+test("bugreport: N repeats between ticks raise count by N", function()
+  local bg = fakeBugGrabber({ callbacks = true })
+  local _, env, st = start({ env = { bg = bg } })
+  bg:grab(OWN, "s")
+  env.tick()
+  eq(field(st.recent[1], "count"), "1")
+  for _ = 1, 4 do bg:grab(OWN) end
+  env.tick()
+  eq(field(st.recent[1], "count"), "5")
+  eq(#st.recent, 1)
+  eq(#env.prompts, 1)
+end)
+
+test("bugreport: carried-over counter counts as one sighting", function()
+  local bg = fakeBugGrabber({ callbacks = true })
+  bg:grab(OWN, "s", nil, 7) -- counter 7 kept from earlier sessions, seen again this session
+  local _, env, st = start({ env = { bg = bg } })
+  eq(field(st.recent[1], "count"), "1")
+  bg:grab(OWN)
+  bg:grab(OWN)
+  env.tick()
+  eq(field(st.recent[1], "count"), "3")
+end)
+
+test("bugreport: throwing debugstack still calls prev", function()
+  local _, env, st = start()
+  function env.debugstack() error("no stack today") end
+  local ret = env.handler(OWN, "extra")
+  eq(ret, "prev")
+  eq(env.prevCalls, { { OWN, "extra" } })
+  eq(#st.recent, 1)
 end)
 
 test("bugreport: polling fallback", function()
