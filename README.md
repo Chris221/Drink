@@ -104,6 +104,9 @@ Drink not recognized? Add it under **Options → Drinks → Manual drink values*
 Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
 
 ## Changes
+### Changes in 1.3.0
+- Drink's Lua errors now go to [Snag](https://github.com/Chris221/Snag), which addon managers install with Drink. When Drink hits a bug, a chat line says so; type `/snag` to copy the report and paste it at chrissiena.com/bugs. `/drink bug` points you there
+
 ### Changes in 1.2.0
 - New option, **No alerts in battlegrounds or arenas** (off by default, under **Alert**): skips the after-fight mana alert there. The drink button still shows
 - Fixed a stream of Lua errors in battlegrounds on WoW Forever, where the game hides your buffs from addons. Drink now just can't tell you're drinking there, so it no longer posts Drinking or Ready mid-match
