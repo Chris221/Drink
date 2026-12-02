@@ -266,11 +266,29 @@ function Reporter:hookBugGrabber(bg)
   self:guard(Reporter.scan, bg) -- errors from before Start (Start runs at PLAYER_LOGIN)
 end
 
--- Runs inside guard. The stack is taken here so a failing debugstack can't skip prev; the
--- extra frames this adds (this file, pcall) carry no other addon's path, and capture drops
--- every BugReport.lua line, so they can't make a foreign error look like ours.
+-- The stack from the frame that raised the error, the way BugGrabber and Blizzard's own handler
+-- take it: the error's height comes from the game, so nothing above it (this handler, pcall, a
+-- /run chunk) is included. The heights and debugstack must be read in this same function, as
+-- BugGrabber does. Returns nil when the game doesn't give both heights.
+local function errorStack(env)
+  if not env.callstackHeight or not env.errorCallstackHeight then return nil end
+  local height, errorHeight = env.callstackHeight(), env.errorCallstackHeight()
+  if type(height) ~= "number" or type(errorHeight) ~= "number" then return nil end
+  return env.debugstack(height - (errorHeight - 1))
+end
+
+-- Runs inside guard. The stack is taken here so a failing debugstack can't skip prev.
+-- Without the heights, debugstack(3) also holds this handler's frames: those carry no other
+-- addon's path, and capture drops every BugReport.lua line, so they can't make a foreign error
+-- look like ours.
 function Reporter:fromHandler(msg)
-  local ok, stack = pcall(self.env.debugstack, 3)
+  local env = self.env
+  local ok, stack = pcall(errorStack, env)
+  if ok and type(stack) == "string" then
+    self:capture(msg, stack, "handler_exact")
+    return
+  end
+  ok, stack = pcall(env.debugstack, 3)
   if not ok then stack = "" end
   self:capture(msg, stack, "handler")
 end
@@ -381,6 +399,8 @@ function buildRealEnv(folder)
 
   env.geterrorhandler = geterrorhandler
   env.seterrorhandler = seterrorhandler
+  env.callstackHeight = GetCallstackHeight -- nil on clients without it: the handler falls back
+  env.errorCallstackHeight = GetErrorCallstackHeight
   env.debugstack = debugstack
   env.bit = bit
   env.print = print

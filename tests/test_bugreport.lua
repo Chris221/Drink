@@ -126,7 +126,7 @@ local function fakeEnv(o)
     return function(msg, ...) env.prevCalls[#env.prevCalls + 1] = { msg, ... }; return "prev" end
   end
   function env.seterrorhandler(fn) env.setCalls = env.setCalls + 1; env.handler = fn end
-  function env.debugstack() return env.stack end
+  function env.debugstack(level) env.stackLevel = level; return env.stack end
   function env.inCombat() return env.combat end
   function env.registerEvent(event, fn) env.handlers[event] = fn end
   function env.fire(event, ...) local h = env.handlers[event]; if h then h(event, ...) end end
@@ -212,6 +212,41 @@ test("bugreport: handler's own frame does not claim foreign errors", function()
   env.handler(FOREIGN)
   eq(#st.recent, 0)
   eq(env.prevCalls, { { FOREIGN } })
+end)
+
+-- With the game's call-stack heights the handler takes the stack the way BugGrabber does: from
+-- the frame that raised the error, nothing above it. The same bug then gives the same stack (and
+-- the same server fingerprint) with or without BugGrabber, and nothing is dropped from it.
+test("bugreport: handler takes the stack from the error frame when heights are known", function()
+  local crash = "[Interface/AddOns/Drink/BugReport.lua]:350: in function 'HandleSlash'\n"
+    .. "[Interface/AddOns/Drink/Options.lua]:312: in function 'HandleSlash'"
+  local _, env, st = start({ env = {
+    stack = crash,
+    callstackHeight = function() return 9 end,
+    errorCallstackHeight = function() return 4 end,
+  } })
+  env.handler("Interface/AddOns/Drink/BugReport.lua:350: Drink test error")
+  eq(env.stackLevel, 9 - (4 - 1))
+  eq(stackOf(st.recent[1]), crash)
+  eq(#env.prevCalls, 1)
+end)
+
+test("bugreport: without heights the handler falls back to debugstack(3) and drops its own frames", function()
+  local _, env, st = start({ env = {
+    stack = "[C]: in function 'pcall'\n[Interface/AddOns/Drink/BugReport.lua]:283: in function <x>\n"
+      .. "[Interface/AddOns/Drink/Logic.lua]:88: in function 'ManaPercent'",
+    errorCallstackHeight = function() return nil end,
+  } })
+  env.handler(OWN)
+  eq(env.stackLevel, 3)
+  eq(stackOf(st.recent[1]), "[C]: in function 'pcall'\n[Interface/AddOns/Drink/Logic.lua]:88: in function 'ManaPercent'")
+end)
+
+test("bugreport: a throwing height lookup still captures and calls prev", function()
+  local _, env, st = start({ env = { stack = "", callstackHeight = function() error("nope") end,
+    errorCallstackHeight = function() return 4 end } })
+  eq(env.handler(OWN), "prev")
+  eq(#st.recent, 1)
 end)
 
 test("bugreport: buggrabber v12 path", function()
