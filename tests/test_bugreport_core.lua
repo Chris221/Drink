@@ -1,0 +1,125 @@
+local bit = dofile("tests/bit_shim.lua")
+local ns = {}
+load_addon(ns, "Drink/BugReportCore.lua")
+local C = ns.BugReportCore
+
+local GOLDEN_DRINK = "!CSBug:1:YWRkb249RHJpbmsKdmVyc2lvbj0xLjIuMAppbnRlcmZhY2U9MTIwMTA3CmJ1aWxkPTEyLjAuNy42NTAwMApmbGF2b3I9cmV0YWlsCmxvY2FsZT1lblVTCmNvdW50PTEKdGltZT0xNzY0NjUwMDAwCmRldj0wCm1lc3NhZ2U9SW50ZXJmYWNlL0FkZE9ucy9Ecmluay9Mb2dpYy5sdWE6ODg6IGF0dGVtcHQgdG8gaW5kZXggYSBuaWwgdmFsdWUgKGxvY2FsICd4JykKCltzdHJpbmcgIkBJbnRlcmZhY2UvQWRkT25zL0RyaW5rL0xvZ2ljLmx1YSJdOjg4OiBpbiBmdW5jdGlvbiAnTWFuYVBlcmNlbnQnCltzdHJpbmcgIkBJbnRlcmZhY2UvQWRkT25zL0RyaW5rL0NvbnRyb2xsZXIubHVhIl06MTIwOiBpbiBmdW5jdGlvbiA8SW50ZXJmYWNlL0FkZE9ucy9Ecmluay9Db250cm9sbGVyLmx1YToxMTA+:0d557223"
+local GOLDEN_ZL_BLOCKED = "!CSBug:1:YWRkb249WmVsZGFMb290X0NsYXNzaWMKdmVyc2lvbj0yLjQuMAppbnRlcmZhY2U9MTE1MDgKYnVpbGQ9MS4xNS44LjY0MDAwCmZsYXZvcj1jbGFzc2ljX2VyYQpsb2NhbGU9ZGVERQpjb3VudD0yCnRpbWU9MTc2NDY1MDAwMApkZXY9MAptZXNzYWdlPVtBRERPTl9BQ1RJT05fQkxPQ0tFRF0gQWRkT24gJ1plbGRhTG9vdF9DbGFzc2ljJyB0cmllZCB0byBjYWxsIHRoZSBwcm90ZWN0ZWQgZnVuY3Rpb24gJ0Nhc3RTcGVsbEJ5TmFtZScuCgo=:29432f04"
+
+test("crc32 check value", function()
+  eq(C.crc32("123456789", bit), "cbf43926")
+end)
+
+test("crc32 empty input", function()
+  eq(C.crc32("", bit), "00000000")
+end)
+
+test("base64 padding", function()
+  eq(C.base64("f"), "Zg==")
+  eq(C.base64("fo"), "Zm8=")
+  eq(C.base64("foo"), "Zm9v")
+  eq(C.base64(""), "")
+end)
+
+test("golden drink", function()
+  eq(C.encode({
+    addon = "Drink", version = "1.2.0", interface = 120107, build = "12.0.7.65000",
+    flavor = "retail", locale = "enUS", count = 1, time = 1764650000, dev = false,
+    message = "Interface/AddOns/Drink/Logic.lua:88: attempt to index a nil value (local 'x')",
+    stack = "[string \"@Interface/AddOns/Drink/Logic.lua\"]:88: in function 'ManaPercent'\n"
+      .. "[string \"@Interface/AddOns/Drink/Controller.lua\"]:120: in function <Interface/AddOns/Drink/Controller.lua:110>",
+  }, bit), GOLDEN_DRINK)
+end)
+
+test("golden blocked", function()
+  eq(C.encode({
+    addon = "ZeldaLoot_Classic", version = "2.4.0", interface = 11508, build = "1.15.8.64000",
+    flavor = "classic_era", locale = "deDE", count = 2, time = 1764650000, dev = false,
+    message = "[ADDON_ACTION_BLOCKED] AddOn 'ZeldaLoot_Classic' tried to call the protected function 'CastSpellByName'.",
+    stack = "",
+  }, bit), GOLDEN_ZL_BLOCKED)
+end)
+
+-- Test-only base64 decode, to inspect what encode() produced.
+local function payloadOf(s)
+  local b64 = s:match("^!CSBug:1:([^:]*):")
+  local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  local out, bits, nbits = {}, 0, 0
+  for ch in b64:gmatch("[^=]") do
+    bits = bits * 64 + (alphabet:find(ch, 1, true) - 1)
+    nbits = nbits + 6
+    if nbits >= 8 then
+      nbits = nbits - 8
+      out[#out + 1] = string.char(bits // (1 << nbits))
+      bits = bits % (1 << nbits)
+    end
+  end
+  return table.concat(out)
+end
+
+local function base(over)
+  local f = { addon = "A", version = "1", interface = 1, build = "b", flavor = "retail",
+    locale = "enUS", count = 1, time = 1, dev = true, message = "m", stack = "" }
+  for k, v in pairs(over or {}) do f[k] = v end
+  return f
+end
+
+test("newline in message flattened", function()
+  local p = payloadOf(C.encode(base({ message = "a\nb" }), bit))
+  truthy(p:find("message=a b\n\n", 1, true), p)
+end)
+
+test("dev true encodes as 1", function()
+  truthy(payloadOf(C.encode(base(), bit)):find("dev=1\n", 1, true))
+end)
+
+test("message and stack are capped", function()
+  local p = payloadOf(C.encode(base({ message = string.rep("x", 1500), stack = string.rep("y", 5000) }), bit))
+  local msg, stack = p:match("message=(x+)\n\n(y*)$")
+  eq(#msg, 1000)
+  eq(#stack, 4000)
+end)
+
+test("utf8 truncation", function()
+  eq(C.truncateUtf8("ab" .. "\208\175", 3), "ab")
+  eq(C.truncateUtf8("абв", 4), "аб")
+  eq(C.truncateUtf8("абв", 3), "а")
+  eq(C.truncateUtf8("abc", 3), "abc")
+  eq(C.truncateUtf8("abc", 2), "ab")
+end)
+
+test("scrub realms", function()
+  eq(C.scrub("Kel'Thuzad-Azjol-Nerub hit Die Aldor",
+    { "Kel'Thuzad", "<player>", "Azjol-Nerub", "<realm>", "Die Aldor", "<realm>" }),
+    "<player>-<realm> hit <realm>")
+  eq(C.scrub("Rén-Foo hit Rén", { "Rén", "<player>", "Foo", "<realm>" }), "<player>-<realm> hit <player>")
+end)
+
+test("scrub is plain text and skips empty names", function()
+  eq(C.scrub("a.b a%b", { "a.b", "x%1", "", "BAD" }), "x%1 a%b")
+  eq(C.scrub("abc", nil), "abc")
+end)
+
+test("scrub applies longest find first", function()
+  eq(C.scrub("Azjol-Nerub", { "Azjol", "<a>", "Azjol-Nerub", "<realm>" }), "<realm>")
+end)
+
+test("isOwnError", function()
+  truthy(C.isOwnError("Drink", "Interface\\AddOns\\Drink\\Logic.lua:1: boom", ""))
+  truthy(C.isOwnError("Drink", "Interface/AddOns/Drink/Logic.lua:1: boom", nil))
+  truthy(C.isOwnError("Drink", "[ADDON_ACTION_BLOCKED] AddOn 'Drink' tried", nil))
+  truthy(C.isOwnError("Drink", "boom", "x\nInterface/AddOns/Drink/Logic.lua:2: in f"))
+  eq(C.isOwnError("Drink", "AddOns/DrinkMore/x.lua:1: boom", ""), false)
+  eq(C.isOwnError("Drink", "AddOns/Other/x.lua:1: boom", nil), false)
+end)
+
+test("flavorName", function()
+  eq(C.flavorName(1), "retail")
+  eq(C.flavorName(2), "classic_era")
+  eq(C.flavorName(5), "tbc")
+  eq(C.flavorName(11), "wrath")
+  eq(C.flavorName(14), "cata")
+  eq(C.flavorName(19), "mists")
+  eq(C.flavorName(99), "p99")
+  eq(C.flavorName(nil), "p0")
+end)
