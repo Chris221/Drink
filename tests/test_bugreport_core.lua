@@ -123,3 +123,73 @@ test("flavorName", function()
   eq(C.flavorName(99), "p99")
   eq(C.flavorName(nil), "p0")
 end)
+
+-- Final-review fix wave -------------------------------------------------------------------
+
+-- C1: LibStub keeps the first-loaded copy of a library, so Drink's embedded Ace/CallbackHandler
+-- copies often run every other addon's callbacks. Frames in <folder>/Libs/ never make it ours.
+test("isOwnError ignores the folder's embedded libs", function()
+  local libFrame = "[string \"@Interface/AddOns/Drink/Libs/CallbackHandler-1.0/CallbackHandler-1.0.lua\"]:19: in function <x>"
+  eq(C.isOwnError("Drink", "Interface/AddOns/ElvUI/Core/Misc.lua:44: attempt to index a nil value",
+    "[string \"@Interface/AddOns/ElvUI/Core/Misc.lua\"]:44: in function <x>\n" .. libFrame), false)
+  eq(C.isOwnError("Drink", "Interface/AddOns/Drink/Libs/AceEvent-3.0/AceEvent-3.0.lua:1: Usage: bad", libFrame), false)
+  eq(C.isOwnError("Drink", "boom", "Interface\\AddOns\\Drink\\libs\\AceGUI-3.0\\AceGUI-3.0.lua:3: in f"), false)
+  eq(C.isOwnError("Drink", "boom", "Interface/AddOns/Drink/LIBS/x.lua:3: in f"), false)
+  -- A Drink error that passes through a lib is still Drink's.
+  truthy(C.isOwnError("Drink", "Interface/AddOns/Drink/Libs/AceDB-3.0/AceDB-3.0.lua:9: bad usage",
+    libFrame .. "\n[string \"@Interface/AddOns/Drink/Drink.lua\"]:110: in function 'OnInitialize'"))
+  -- Same line, one lib path and one own path: the own path still counts.
+  truthy(C.isOwnError("Drink", "boom", "[Interface/AddOns/Drink/Libs/x.lua]:1: in <Interface/AddOns/Drink/Logic.lua:5>"))
+  -- A folder file merely starting with "Libs" is not the Libs folder.
+  truthy(C.isOwnError("Drink", "Interface/AddOns/Drink/LibsHelper.lua:1: boom", ""))
+end)
+
+-- C2: a character named like part of the folder must not break the ownership needle.
+test("scrub keeps addon paths and AddOn names intact", function()
+  eq(C.scrub("Interface/AddOns/ZeldaLoot_Classic/X.lua:1: Zelda hit Zelda",
+    { "Zelda", "<player>" }), "Interface/AddOns/ZeldaLoot_Classic/X.lua:1: <player> hit <player>")
+  eq(C.scrub("Interface\\AddOns\\ZeldaLoot_Classic\\X.lua:1: Loot", { "Loot", "<player>" }),
+    "Interface\\AddOns\\ZeldaLoot_Classic\\X.lua:1: <player>")
+  eq(C.scrub("[string \"@Interface/AddOns/Drink/Logic.lua\"]:9: in function <Interface/AddOns/Drink/Logic.lua:1> Drink",
+    { "Drink", "<player>" }),
+    "[string \"@Interface/AddOns/Drink/Logic.lua\"]:9: in function <Interface/AddOns/Drink/Logic.lua:1> <player>")
+  eq(C.scrub("[ADDON_ACTION_BLOCKED] AddOn 'Drink' tried to call the protected function 'X'.", { "Drink", "<player>" }),
+    "[ADDON_ACTION_BLOCKED] AddOn 'Drink' tried to call the protected function 'X'.")
+  -- "Interface" is a legal character name; "Logic" too.
+  eq(C.scrub("Interface/AddOns/Drink/Logic.lua:1: Interface Logic", { "Interface", "<player>", "Logic", "<realm>" }),
+    "Interface/AddOns/Drink/Logic.lua:1: <player> <realm>")
+  -- Names outside paths are still scrubbed, next to a path too.
+  eq(C.scrub("Rén Interface/AddOns/Drink/A.lua:1: Rén-Azjol-Nerub", { "Rén", "<player>", "Azjol-Nerub", "<realm>" }),
+    "<player> Interface/AddOns/Drink/A.lua:1: <player>-<realm>")
+end)
+
+-- I1 (Ruling A10): the server allows 1..6 digits.
+test("encode clamps count at 999999", function()
+  truthy(payloadOf(C.encode(base({ count = 1000000 }), bit)):find("\ncount=999999\n", 1, true))
+  truthy(payloadOf(C.encode(base({ count = 999999 }), bit)):find("\ncount=999999\n", 1, true))
+  truthy(payloadOf(C.encode(base({ count = 5 }), bit)):find("\ncount=5\n", 1, true))
+end)
+
+-- M1: the server needs 1..1000 message characters.
+test("encode substitutes an empty message", function()
+  truthy(payloadOf(C.encode(base({ message = "" }), bit)):find("\nmessage=(no message)\n\n", 1, true))
+  local f = base()
+  f.message = nil
+  truthy(payloadOf(C.encode(f, bit)):find("\nmessage=(no message)\n\n", 1, true))
+end)
+
+-- I3 (Ruling A8): per-occurrence numbers and addresses must not make a "new" error.
+test("dedupeKey strips numbers and addresses but keeps the file:line", function()
+  local K = C.dedupeKey
+  eq(K("Interface/AddOns/Drink/Logic.lua:88: bad 12 at table: 0x0000021A3F2B"),
+    K("Interface/AddOns/Drink/Logic.lua:88: bad 345 at table: 0x7FFAB0011223"))
+  eq(K("Interface/AddOns/Drink/Logic.lua:88: table: 000001F2ABCD1234 x"),
+    K("Interface/AddOns/Drink/Logic.lua:88: table: 000001F2ABCD9999 x"))
+  eq(K("x: table: 0x0000021A3F2B and 123456 and 000001F2ABCD1234"), "x: table: <addr> and <n> and <addr>")
+  -- Different lines in the same file are different bugs.
+  truthy(K("Interface/AddOns/Drink/Logic.lua:88: attempt to index a nil value")
+    ~= K("Interface/AddOns/Drink/Logic.lua:150: attempt to index a nil value"))
+  eq(K("[string \"@Interface/AddOns/Drink/Logic.lua\"]:88: n=1"), "[string \"@Interface/AddOns/Drink/Logic.lua\"]:88: n=<n>")
+  -- Ordinary words made of hex letters stay.
+  eq(K("bad face"), "bad face")
+end)

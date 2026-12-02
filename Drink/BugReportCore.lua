@@ -7,6 +7,8 @@ ns.BugReportCore = Core
 
 local MAX_MESSAGE = 1000
 local MAX_STACK = 4000
+local MAX_COUNT = 999999 -- the server takes 1..6 digits
+local EMPTY_MESSAGE = "(no message)" -- the server needs at least one character
 
 local crcTable
 
@@ -72,8 +74,30 @@ function Core.truncateUtf8(s, maxBytes)
   return s:sub(1, cut)
 end
 
+-- Addon paths ("Interface/AddOns/Drink/Logic.lua", also with backslashes) and addon names in
+-- blocked-action messages ("AddOn 'Drink'") are never personal, and the server needs them intact
+-- to see whose error it is. A character named "Zelda" or "Drink" must not rewrite them.
+local PATH_TOKEN = "[%w_%.]*[/\\]?AddOns[/\\][^%s\"'%[%]<>:(),]+"
+local ADDON_TOKEN = "AddOn '[^'\n]*'"
+
+-- Swap protected tokens for "\1<n>\2" (character and realm names never hold those bytes).
+local function protect(s)
+  local saved = {}
+  local function swap(token)
+    saved[#saved + 1] = token
+    return "\1" .. #saved .. "\2"
+  end
+  s = s:gsub(ADDON_TOKEN, swap)
+  s = s:gsub(PATH_TOKEN, swap)
+  return s, saved
+end
+
+local function restore(s, saved)
+  return (s:gsub("\1(%d+)\2", function(i) return saved[tonumber(i)] end))
+end
+
 -- pairs is a flat list {find1, repl1, find2, repl2, ...}. Empty/nil finds are skipped,
--- longest find goes first, matching and replacement are plain text.
+-- longest find goes first, matching and replacement are plain text. Addon paths are kept.
 function Core.scrub(s, pairs)
   local list = {}
   if pairs then
@@ -82,7 +106,10 @@ function Core.scrub(s, pairs)
       if find and find ~= "" then list[#list + 1] = { find, repl or "" } end
     end
   end
+  if #list == 0 then return s end
   table.sort(list, function(a, b) return #a[1] > #b[1] end)
+  local saved
+  s, saved = protect(s)
   for _, p in ipairs(list) do
     local find, repl = p[1], p[2]
     local out, pos = {}, 1
@@ -96,21 +123,44 @@ function Core.scrub(s, pairs)
     out[#out + 1] = s:sub(pos)
     s = table.concat(out)
   end
-  return s
+  return restore(s, saved)
+end
+
+-- True when the needle appears in text somewhere other than in front of "Libs/" or "Libs\".
+-- LibStub keeps the first-loaded copy of a library, so the folder's embedded Ace/CallbackHandler
+-- copies often run every other addon's callbacks: their frames say nothing about whose error it is.
+local function hasOwnPath(text, needle)
+  local pos = 1
+  while true do
+    local _, j = text:find(needle, pos, true)
+    if not j then return false end
+    local after = string.lower(text:sub(j + 1, j + 5))
+    if after ~= "libs/" and after ~= "libs\\" then return true end
+    pos = j + 1
+  end
 end
 
 function Core.isOwnError(folder, message, stack)
-  local needles = {
-    "AddOns/" .. folder .. "/",
-    "AddOns\\" .. folder .. "\\",
-    "AddOn '" .. folder .. "'",
-  }
+  local paths = { "AddOns/" .. folder .. "/", "AddOns\\" .. folder .. "\\" }
+  local named = "AddOn '" .. folder .. "'"
   for _, text in ipairs({ message or "", stack or "" }) do
-    for _, needle in ipairs(needles) do
-      if text:find(needle, 1, true) then return true end
+    for _, needle in ipairs(paths) do
+      if hasOwnPath(text, needle) then return true end
     end
+    if text:find(named, 1, true) then return true end
   end
   return false
+end
+
+-- Session dedupe key: the same bug, even when its message carries per-occurrence numbers or
+-- table addresses. A leading "file:line:" is kept, so two bugs in one file stay apart.
+function Core.dedupeKey(message)
+  local head, rest = message:match("^([^:\n]*:%d+:)(.*)$")
+  if not head then head, rest = "", message end
+  rest = rest:gsub("0[xX]%x+", "<addr>")
+  rest = rest:gsub("%f[%w]%x%x%x%x%x%x%x%x%x*%f[%W]", "<addr>")
+  rest = rest:gsub("%d+", "<n>")
+  return head .. rest
 end
 
 local FLAVORS = { [1] = "retail", [2] = "classic_era", [5] = "tbc", [11] = "wrath", [14] = "cata", [19] = "mists" }
@@ -122,7 +172,10 @@ end
 function Core.encode(f, bit)
   local message = (tostring(f.message or ""):gsub("\r?\n", " "))
   message = Core.truncateUtf8(message, MAX_MESSAGE)
+  if message == "" then message = EMPTY_MESSAGE end
   local stack = Core.truncateUtf8(tostring(f.stack or ""), MAX_STACK)
+  local count = f.count
+  if type(count) == "number" and count > MAX_COUNT then count = MAX_COUNT end
   local header = {
     "addon=" .. tostring(f.addon),
     "version=" .. tostring(f.version),
@@ -130,7 +183,7 @@ function Core.encode(f, bit)
     "build=" .. tostring(f.build),
     "flavor=" .. tostring(f.flavor),
     "locale=" .. tostring(f.locale),
-    "count=" .. tostring(f.count),
+    "count=" .. tostring(count),
     "time=" .. tostring(f.time),
     "dev=" .. (f.dev and "1" or "0"),
     "message=" .. message,
