@@ -95,11 +95,34 @@ function Reporter:encode(entry)
   end
 end
 
--- Move the entry's report (current or not) to the front of recent.
+-- Which error a saved report string is for: its message's dedupe key, read back from the string
+-- (saved reports from earlier sessions carry nothing else). Cached; false when it isn't a report.
+function Reporter:reportKey(report)
+  local keys = self.reportKeys
+  local key = keys[report]
+  if key == nil then
+    local message = Core.reportMessage(report)
+    key = message and Core.dedupeKey(message) or false
+    if self.reportKeyCount >= 50 then -- re-encodes add strings; keep the cache small
+      keys = {}
+      self.reportKeys, self.reportKeyCount = keys, 0
+    end
+    keys[report] = key
+    self.reportKeyCount = self.reportKeyCount + 1
+  end
+  return key
+end
+
+-- Move the entry's report (current or not) to the front of recent. Saved reports of the same
+-- error, from this session or earlier ones, go: the copy box keeps one line per error.
 function Reporter:promote(entry)
   local recent = self:state().recent
+  local key = self:reportKey(entry.report)
   for i = #recent, 1, -1 do
-    if recent[i] == entry.report then table.remove(recent, i) end
+    local r = recent[i]
+    if r == entry.report or (key and type(r) == "string" and self:reportKey(r) == key) then
+      table.remove(recent, i)
+    end
   end
   table.insert(recent, 1, entry.report)
   while #recent > MAX_RECENT do table.remove(recent) end
@@ -377,6 +400,8 @@ function BugReport.Start(opts)
     slash = opts.slash or string.lower(opts.folder),
     seen = {}, -- dedupe key -> entry
     seenCount = 0,
+    reportKeys = {}, -- report string -> its error's dedupe key (see reportKey)
+    reportKeyCount = 0,
     dirty = {}, -- entry -> true while its report lags behind its count
     prompts = 0, -- prompts shown this session
     quiet = false, -- "Not now" was clicked: no more prompts this session

@@ -59,6 +59,38 @@ function Core.base64(s)
 end
 
 -- Cut to at most maxBytes without leaving a partial UTF-8 sequence at the end.
+local B64_VALUE = {}
+for i = 1, #B64 do B64_VALUE[B64:byte(i)] = i - 1 end
+
+-- Inverse of Core.base64; characters outside the alphabet (padding included) are skipped.
+local function unbase64(s)
+  local out, bits, nbits = {}, 0, 0
+  for i = 1, #s do
+    local v = B64_VALUE[s:byte(i)]
+    if v then
+      bits = bits * 64 + v
+      nbits = nbits + 6
+      if nbits >= 8 then
+        nbits = nbits - 8
+        local scale = 2 ^ nbits
+        local byte = math.floor(bits / scale)
+        out[#out + 1] = string.char(byte)
+        bits = bits - byte * scale
+      end
+    end
+  end
+  return table.concat(out)
+end
+
+-- The message inside a report string, or nil when it isn't one.
+function Core.reportMessage(report)
+  if type(report) ~= "string" then return nil end
+  local b64 = report:match("^!CSBug:1:([A-Za-z0-9+/]+=*):%x+$")
+  if not b64 then return nil end
+  local header = unbase64(b64):match("^(.-)\n\n")
+  return header and header:match("\nmessage=([^\n]*)$") or nil
+end
+
 function Core.truncateUtf8(s, maxBytes)
   if #s <= maxBytes then return s end
   local cut = maxBytes
@@ -163,7 +195,8 @@ function Core.dedupeKey(message)
   return head .. rest
 end
 
-local FLAVORS = { [1] = "retail", [2] = "classic_era", [5] = "tbc", [11] = "wrath", [14] = "cata", [19] = "mists" }
+local FLAVORS = { [1] = "retail", [2] = "classic_era", [5] = "tbc", [11] = "wrath", [14] = "cata",
+  [18] = "forever", [19] = "mists" }
 
 function Core.flavorName(projectId)
   return FLAVORS[projectId or 0] or ("p" .. tostring(projectId or 0))

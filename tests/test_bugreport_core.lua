@@ -120,6 +120,7 @@ test("flavorName", function()
   eq(C.flavorName(11), "wrath")
   eq(C.flavorName(14), "cata")
   eq(C.flavorName(19), "mists")
+  eq(C.flavorName(18), "forever")
   eq(C.flavorName(99), "p99")
   eq(C.flavorName(nil), "p0")
 end)
@@ -192,4 +193,16 @@ test("dedupeKey strips numbers and addresses but keeps the file:line", function(
   eq(K("[string \"@Interface/AddOns/Drink/Logic.lua\"]:88: n=1"), "[string \"@Interface/AddOns/Drink/Logic.lua\"]:88: n=<n>")
   -- Ordinary words made of hex letters stay.
   eq(K("bad face"), "bad face")
+end)
+
+-- The saved recent list holds only report strings: their message is read back to tell which error
+-- a string is for, so a newer report can replace an older one of the same error.
+test("reportMessage reads the message back out of a report", function()
+  eq(C.reportMessage(GOLDEN_DRINK), "Interface/AddOns/Drink/Logic.lua:88: attempt to index a nil value (local 'x')")
+  eq(C.reportMessage(GOLDEN_ZL_BLOCKED), "[ADDON_ACTION_BLOCKED] AddOn 'ZeldaLoot_Classic' tried to call the protected function 'CastSpellByName'.")
+  local r = C.encode({ addon = "Drink", version = "1", interface = 1, build = "", flavor = "retail", locale = "enUS",
+    count = 1, time = 1, dev = false, message = "Interface/AddOns/Drink/A.lua:1: 959t959 = done", stack = "s" }, bit)
+  eq(C.reportMessage(r), "Interface/AddOns/Drink/A.lua:1: 959t959 = done")
+  eq(C.reportMessage("not a report"), nil)
+  eq(C.reportMessage(nil), nil)
 end)

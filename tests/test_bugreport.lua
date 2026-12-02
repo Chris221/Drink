@@ -450,6 +450,34 @@ test("bugreport: recent capped at 5, newest first", function()
   eq(field(st.recent[5], "message"), "Interface/AddOns/Drink/X.lua:1: boomc")
 end)
 
+-- Saved reports outlive the session, and every session writes a new string for the same error:
+-- a new report replaces the older ones of the same error, so the copy box has one line per error.
+test("bugreport: a new report replaces saved ones of the same error from earlier sessions", function()
+  local r1, _, st = start()
+  r1:Capture(OWN, "")
+  r1:Capture("Interface/AddOns/Drink/B.lua:2: other", "")
+  local older = st.recent[2]
+  eq(#st.recent, 2)
+  st.dev = true -- the next session's string differs (dev flag), as it would by count or time
+  local r2 = start({ state = st })
+  r2:Capture(OWN, "")
+  eq(#st.recent, 2)
+  eq(field(st.recent[1], "dev"), "1")
+  eq(field(st.recent[1], "message"), OWN)
+  eq(field(st.recent[2], "message"), "Interface/AddOns/Drink/B.lua:2: other")
+  truthy(st.recent[1] ~= older, "replaced with the new string")
+  -- The same error again: still one line.
+  r2:Capture("Interface/AddOns/Drink/B.lua:2: other", "")
+  eq(#st.recent, 2)
+  -- A different line of the same file is a different error.
+  r2:Capture("Interface/AddOns/Drink/B.lua:3: other", "")
+  eq(#st.recent, 3)
+  -- Strings that aren't reports are left alone, not matched.
+  table.insert(st.recent, "junk")
+  r2:Capture("Interface/AddOns/Drink/C.lua:4: new", "")
+  eq(st.recent[#st.recent], "junk")
+end)
+
 -- The site takes up to 5 reports in one paste, one per line: /<addon> bug hands over all of them.
 test("bugreport: show copies every saved report, one per line", function()
   local r, env, st = start()
