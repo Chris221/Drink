@@ -10,6 +10,8 @@ ns.BugReport = BugReport
 local HINT = "Press Ctrl+C, then paste it at chrissiena.com/bugs"
 local MAX_RECENT = 5
 local POLL_SECONDS = 5
+local MAX_PROMPTS = 3 -- per session (Ruling A8)
+local MAX_SEEN = 100 -- distinct errors remembered per session
 local BLOCKED_PREFIX = "[ADDON_ACTION_"
 local BLOCKED_FORMAT = "[%s] AddOn '%s' tried to call the protected function '%s'."
 
@@ -64,8 +66,8 @@ local function dropReporterFrames(stack)
   return table.concat(kept, "\n")
 end
 
--- (Re-)encode an entry and put it at the front of recent, replacing its previous string.
-function Reporter:store(entry)
+-- Encode the entry's report now and swap it in for its previous string in recent, in place.
+function Reporter:encode(entry)
   local env, st = self.env, self:state()
   local old = entry.report
   entry.report = Core.encode({
@@ -81,14 +83,30 @@ function Reporter:store(entry)
     message = entry.cleanMessage,
     stack = entry.cleanStack,
   }, env.bit)
+  entry.encodedAt = env.time()
+  self.dirty[entry] = nil
   local recent = st.recent
-  if old then
-    for i = #recent, 1, -1 do
-      if recent[i] == old then table.remove(recent, i) end
+  for i = 1, #recent do
+    if recent[i] == old then
+      recent[i] = entry.report
+      break
     end
+  end
+end
+
+-- Move the entry's report (current or not) to the front of recent.
+function Reporter:promote(entry)
+  local recent = self:state().recent
+  for i = #recent, 1, -1 do
+    if recent[i] == entry.report then table.remove(recent, i) end
   end
   table.insert(recent, 1, entry.report)
   while #recent > MAX_RECENT do table.remove(recent) end
+end
+
+-- Bring every report with uncounted repeats up to date (before showing, and at logout).
+function Reporter:refresh()
+  for entry in pairs(self.dirty) do self:encode(entry) end
 end
 
 -- add: occurrences this delivery stands for (default 1).
@@ -99,21 +117,33 @@ function Reporter:capture(message, stack, source, add)
   if source == "handler" then stack = dropReporterFrames(stack) end
   if not Core.isOwnError(self.folder, message, stack) then return end
 
-  -- Session dedupe on the raw message: repeats only bump the count.
-  local entry = self.seen[message]
+  -- Session dedupe on a normalized message: repeats only bump the count, and re-encode at most
+  -- once a second (an every-frame error must stay cheap); showing the report catches up.
+  local key = Core.dedupeKey(message)
+  local entry = self.seen[key]
   if entry then
     entry.count = entry.count + (add or 1)
-    self:store(entry)
+    self.dirty[entry] = true
+    if env.time() ~= entry.encodedAt then self:encode(entry) end
+    self:promote(entry)
     return
   end
+  if self.seenCount >= MAX_SEEN then return end
+  self.seenCount = self.seenCount + 1
   local blocked = message:sub(1, #BLOCKED_PREFIX) == BLOCKED_PREFIX
   entry = { count = 1, cleanMessage = self:scrub(message), cleanStack = blocked and "" or self:scrub(stack) }
-  self.seen[message] = entry
-  self:store(entry) -- before the prompt, so a failing prompt still leaves a copyable report
-  if not self:state().never then
+  self.seen[key] = entry
+  self:encode(entry) -- before the prompt, so a failing prompt still leaves a copyable report
+  self:promote(entry)
+  if self:mayPrompt() then
     self.pending = entry
     self:flush()
   end
+end
+
+-- Never nag (Ruling A8): at most MAX_PROMPTS a session, none after "Not now" or "Don't ask again".
+function Reporter:mayPrompt()
+  return not self.quiet and not self:state().never and self.prompts < MAX_PROMPTS
 end
 
 -- Show the queued prompt unless in combat; PLAYER_REGEN_ENABLED calls this again.
@@ -121,25 +151,62 @@ function Reporter:flush()
   local entry = self.pending
   if not entry or self.env.inCombat() then return end
   self.pending = nil
-  if self:state().never then return end
+  if not entry.prompted then
+    if not self:mayPrompt() then return end
+    entry.prompted = true
+    self.prompts = self.prompts + 1
+  elseif self.quiet or self:state().never then
+    return
+  end
+  self.showing = entry
   self.env.showPrompt(self.title .. " hit an error. Help fix it?",
-    function() self:guard(Reporter.showCopy, entry.report) end,
-    function() end,
-    function() self:guard(Reporter.setNever) end)
+    function() self:guard(Reporter.onCopy, entry) end,
+    function() self:guard(Reporter.onNotNow) end,
+    function() self:guard(Reporter.onNever) end)
+end
+
+function Reporter:onCopy(entry)
+  self.showing = nil
+  if self.dirty[entry] then self:encode(entry) end
+  self:showCopy(entry.report)
+end
+
+function Reporter:onNotNow()
+  self.showing, self.pending, self.quiet = nil, nil, true
+end
+
+function Reporter:onNever()
+  self.showing, self.pending = nil, nil
+  self:state().never = true
+end
+
+-- Combat starts: nothing clickable stays mid-screen and nothing keeps keyboard focus. A prompt
+-- still waiting for an answer comes back after combat.
+function Reporter:onCombat()
+  local entry = self.showing
+  if entry then
+    self.showing = nil
+    self.env.hidePrompt()
+    self.pending = self.pending or entry
+  end
+  self.env.hideCopy()
 end
 
 function Reporter:showCopy(report)
   self.env.showCopy(report, HINT)
 end
 
-function Reporter:setNever()
-  self:state().never = true
-end
-
 -- A BugGrabber error object. The same object comes back on every repeat with a higher counter,
 -- from the event and from polling; delivered[obj] remembers the counter last seen.
 function Reporter:deliver(obj)
   if type(obj) ~= "table" then return end
+  -- Blocked actions come from our own event listener, in English: BugGrabber's copies are
+  -- translated in several locales and would no longer name the addon the way the server needs.
+  local message = obj.message
+  if type(message) == "string" and not self.env.issecret(message)
+    and message:sub(1, #BLOCKED_PREFIX) == BLOCKED_PREFIX then
+    return
+  end
   local counter = obj.counter
   if type(counter) ~= "number" then counter = false end
   local last = self.delivered[obj]
@@ -207,7 +274,7 @@ function Reporter:fromHandler(msg)
   self:capture(msg, stack, "handler")
 end
 
--- No BugGrabber: chain the error handler (never swallowing errors) and catch blocked actions.
+-- No BugGrabber: chain the error handler (never swallowing errors).
 function Reporter:hookHandler()
   local env = self.env
   local prev = env.geterrorhandler()
@@ -215,14 +282,18 @@ function Reporter:hookHandler()
     self:guard(Reporter.fromHandler, msg) -- nothing here can stop prev from running
     if prev then return prev(msg, ...) end
   end)
-  local function onBlocked(event, addonName, func) self:guard(Reporter.fromBlocked, event, addonName, func) end
-  env.registerEvent("ADDON_ACTION_BLOCKED", onBlocked)
-  env.registerEvent("ADDON_ACTION_FORBIDDEN", onBlocked)
 end
 
+-- Events go to this reporter's own frame only; UIParent keeps its blocked-action popup.
 function Reporter:hook()
   local env = self.env
   env.registerEvent("PLAYER_REGEN_ENABLED", function() self:guard(Reporter.flush) end)
+  env.registerEvent("PLAYER_REGEN_DISABLED", function() self:guard(Reporter.onCombat) end)
+  env.registerEvent("PLAYER_LOGOUT", function() self:guard(Reporter.refresh) end)
+  -- Blocked actions, BugGrabber or not (Ruling A9): one canonical English message.
+  local function onBlocked(event, addonName, func) self:guard(Reporter.fromBlocked, event, addonName, func) end
+  env.registerEvent("ADDON_ACTION_BLOCKED", onBlocked)
+  env.registerEvent("ADDON_ACTION_FORBIDDEN", onBlocked)
   local bg = env.bugGrabber()
   if type(bg) == "table" then
     self:hookBugGrabber(bg)
@@ -240,7 +311,9 @@ end
 function Reporter:runSlash(args, say)
   local cmd = string.lower(string.match(args or "", "^%s*(%S*)") or "")
   local st = self:state()
+  -- Replies never name the addon: the host's say adds its own prefix.
   if cmd == "" or cmd == "show" then
+    self:refresh()
     if st.recent[1] then
       self:showCopy(st.recent[1])
     else
@@ -248,10 +321,10 @@ function Reporter:runSlash(args, say)
     end
   elseif cmd == "dev" then
     st.dev = not st.dev
-    say(self.title .. " bug reports: dev mode " .. (st.dev and "on" or "off") .. ".")
+    say("bug reports: dev mode " .. (st.dev and "on" or "off") .. ".")
   elseif cmd == "reset" then
     st.never = false
-    say(self.title .. " bug reports: prompts are back on.")
+    say("bug reports: prompts are back on.")
   elseif cmd == "crash" then
     if st.dev then return true end
     say("Turn on /" .. self.slash .. " bug dev first.")
@@ -276,7 +349,11 @@ function BugReport.Start(opts)
     folder = opts.folder,
     title = opts.title or opts.folder,
     slash = opts.slash or string.lower(opts.folder),
-    seen = {},
+    seen = {}, -- dedupe key -> entry
+    seenCount = 0,
+    dirty = {}, -- entry -> true while its report lags behind its count
+    prompts = 0, -- prompts shown this session
+    quiet = false, -- "Not now" was clicked: no more prompts this session
     delivered = setmetatable({}, { __mode = "k" }),
     spare = { never = false, dev = false, recent = {} },
     failed = false,
@@ -314,7 +391,7 @@ function buildRealEnv(folder)
   end
   function env.version()
     local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    return get and get(folder, "Version") or "?"
+    return get and get(folder, "Version") or "0" -- "0" passes the server's version rule
   end
   function env.interface() return (select(4, GetBuildInfo())) end
   function env.build()
@@ -422,6 +499,18 @@ function buildRealEnv(folder)
     copyFrame.box:SetText(text)
     copyFrame.box:SetFocus()
     copyFrame.box:HighlightText()
+  end
+
+  function env.hidePrompt()
+    if promptFrame then promptFrame:Hide() end
+  end
+
+  -- Clear focus first: an open EditBox keeps the keyboard and eats keybinds.
+  function env.hideCopy()
+    if copyFrame then
+      copyFrame.box:ClearFocus()
+      copyFrame:Hide()
+    end
   end
 
   return env
