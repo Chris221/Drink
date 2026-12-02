@@ -368,33 +368,30 @@ test("options: no-alerts-in-PvP toggle on the Alert tab", function()
   eq(found.name, "No alerts in battlegrounds or arenas")
 end)
 
-test("options: /drink bug hands the rest to the bug reporter; usage mentions it", function()
-  local calls = {}
-  ns.bugReporter = { HandleSlash = function(_, rest, say) calls[#calls + 1] = rest; say("ok") end }
+test("options: /drink bug points at Snag; usage mentions it", function()
+  local saved = _G.SlashCmdList
   local printed = {}
   local say = function(m) printed[#printed + 1] = m end
-  ns.HandleSlash("bug dev", say)
+  _G.SlashCmdList = { SNAG = function() end }
   ns.HandleSlash("bug", say)
-  ns.HandleSlash("  BUG   Crash  ", say)
-  eq(calls, { "dev", "", "Crash" })
-  ns.bugReporter = nil
-  ns.HandleSlash("bug dev", say) -- OnEnable hasn't run: harmless
-  eq(#calls, 3)
+  ns.HandleSlash("  BUG   crash  ", say)
+  _G.SlashCmdList = {}
+  ns.HandleSlash("bug", say)
+  _G.SlashCmdList = nil
+  ns.HandleSlash("bug", say)
+  _G.SlashCmdList = saved
+  eq(printed, {
+    "|cff33ccffDrink|r: Bug reports moved to Snag: type /snag.",
+    "|cff33ccffDrink|r: Bug reports moved to Snag: type /snag.",
+    "|cff33ccffDrink|r: Install Snag to send bug reports.",
+    "|cff33ccffDrink|r: Install Snag to send bug reports.",
+  })
   local usage = {}
   ns.HandleSlash("dance", function(m) usage[#usage + 1] = m end)
   truthy(usage[1]:find("/drink bug", 1, true), "usage mentions /drink bug")
 end)
 
--- M2: the bug reporter never names the addon; Drink's say adds the prefix, once.
-test("options: /drink bug replies carry the Drink: prefix once", function()
-  ns.bugReporter = { HandleSlash = function(_, _, say) say("No errors captured."); say("|cff33ccffDrink|r: already") end }
-  local printed = {}
-  ns.HandleSlash("bug", function(m) printed[#printed + 1] = m end)
-  ns.bugReporter = nil
-  eq(printed, { "|cff33ccffDrink|r: No errors captured.", "|cff33ccffDrink|r: already" })
-end)
-
-test("defaults: global.bugReport starts with prompts on, dev off", function()
-  eq(ns.defaults.global, { bugReport = { never = false, dev = false, recent = {} } })
+test("defaults: no account-wide section now that Snag keeps the reports", function()
+  eq(ns.defaults.global, nil)
   truthy(ns.defaults.profile and ns.defaults.char, "profile and char kept")
 end)

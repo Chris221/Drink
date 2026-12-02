@@ -11,10 +11,10 @@
 ## X-Wago-ID: 56nbld69
 ## X-WoWI-ID: 27335
 ## SavedVariables: DrinkDB
+## OptionalDeps: Snag
+## X-Snag: 1
 
 embeds.xml
-BugReportCore.lua
-BugReport.lua
 Logic.lua
 Drinks.lua
 Tally.lua

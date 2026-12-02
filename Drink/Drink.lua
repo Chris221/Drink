@@ -130,15 +130,6 @@ function Drink:OnEnable()
       if ns.Alert and ns.Alert.EditMode then ns.Alert.EditMode(open) end
     end)
   end
-  -- Catches Drink's own Lua errors and offers a copyable report; guards its own failures.
-  -- Last and optional: after an update + /reload, a new BugReport.lua isn't loaded until the
-  -- client restarts, and Drink must still work.
-  if ns.BugReport then
-    ns.bugReporter = ns.BugReport.Start{
-      folder = ADDON, title = "Drink", slash = "drink",
-      state = function() return self.db.global.bugReport end,
-    }
-  end
 end
 
 function Drink:ADDON_RESTRICTION_STATE_CHANGED(_, rtype, state)

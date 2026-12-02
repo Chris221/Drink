@@ -2,7 +2,7 @@
 
 ## Changes
 ### Unreleased
-- Drink now offers to copy an error report when it hits a bug. Paste it at chrissiena.com/bugs. Use `/drink bug` to copy your recent ones (up to 5) and paste them together
+- Drink's Lua errors now go to [Snag](https://github.com/Chris221/Snag), which addon managers install with Drink. When Drink hits a bug, a chat line says so; type `/snag` to copy the report and paste it at chrissiena.com/bugs. `/drink bug` points you there
 
 ### Changes in 1.2.0
 - New option, **No alerts in battlegrounds or arenas** (off by default, under **Alert**): skips the after-fight mana alert there. The drink button still shows

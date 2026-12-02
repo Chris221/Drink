@@ -304,12 +304,12 @@ function ns.HandleSlash(input, say)
     if not ctrl then return end
     say(ctrl:Resume() and "|cff33ccffDrink|r: group messages back on." or "|cff33ccffDrink|r: not paused.")
   elseif cmd == "bug" then
-    local rest = (input or ""):match("^%s*%S+%s*(.-)%s*$")
-    -- The reporter's replies don't name the addon; add Drink's prefix (once).
-    local function sayDrink(m)
-      if m:sub(1, #PREFIX) == PREFIX then say(m) else say(PREFIX .. m) end
+    -- Error reports come from the Snag addon now (## X-Snag in Drink.toc).
+    if SlashCmdList and SlashCmdList.SNAG then
+      say(PREFIX .. "Bug reports moved to Snag: type /snag.")
+    else
+      say(PREFIX .. "Install Snag to send bug reports.")
     end
-    if ns.bugReporter then ns.bugReporter:HandleSlash(rest, sayDrink) end
   elseif cmd == "lock" or cmd == "unlock" then
     if ns.Alert then ns.Alert.SetLocked(cmd == "lock") end
     if ns.NotifyOptionsChanged then ns.NotifyOptionsChanged() end

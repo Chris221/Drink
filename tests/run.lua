@@ -14,8 +14,6 @@ local FILES = {
   "test_options",
   "test_alert",
   "test_button",
-  "test_bugreport_core",
-  "test_bugreport",
 }
 
 local tests = {}

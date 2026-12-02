@@ -5,6 +5,10 @@ package-as: Drink
 move-folders:
   Drink/Drink: Drink
 
+# Snag catches Drink's errors and makes the report to paste (## X-Snag: 1 in Drink.toc).
+required-dependencies:
+  - snag
+
 ignore:
   - README.md
   - CHANGELOG.md
