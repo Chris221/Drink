@@ -1,6 +1,9 @@
 # [Drink](https://www.curseforge.com/wow/addons/drink)
 
 ## Changes
+### Unreleased
+- Drink's Lua errors now go to [Snag](https://github.com/Chris221/Snag), which addon managers install with Drink. When Drink hits a bug, a chat line says so; type `/snag` to copy the report and paste it at chrissiena.com/bugs. `/drink bug` points you there
+
 ### Changes in 1.2.0
 - New option, **No alerts in battlegrounds or arenas** (off by default, under **Alert**): skips the after-fight mana alert there. The drink button still shows
 - Fixed a stream of Lua errors in battlegrounds on WoW Forever, where the game hides your buffs from addons. Drink now just can't tell you're drinking there, so it no longer posts Drinking or Ready mid-match

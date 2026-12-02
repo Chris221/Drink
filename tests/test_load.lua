@@ -39,6 +39,14 @@ test("load: toc file order and existence", function()
   for _, f in ipairs(files) do truthy(exists("Drink/" .. f), "missing Drink/" .. f) end
 end)
 
+test("load: toc opts into Snag's error reports", function()
+  local _, meta = tocFiles()
+  eq(meta["X-Snag"], "1")
+  local deps = {}
+  for name in (meta["OptionalDeps"] or ""):gmatch("[^,%s]+") do deps[name] = true end
+  truthy(deps.Snag, "OptionalDeps names Snag: " .. tostring(meta["OptionalDeps"]))
+end)
+
 test("load: every addon lua file parses", function()
   local files = tocFiles()
   for _, f in ipairs(files) do
@@ -273,4 +281,42 @@ test("load: glue resumes a pause when out of every group", function()
   end)
   for _, n in ipairs(names) do _G[n] = saved[n] end
   if not ok then error(err, 0) end
+end)
+
+-- Snag is an optional dependency: Drink must work the same with it missing.
+local function enableWith(files)
+  local addon, events = nil, {}
+  local saved = { LibStub = _G.LibStub }
+  _G.LibStub = function(name)
+    if name == "AceAddon-3.0" then
+      return { NewAddon = function(_, n)
+        addon = { name = n, RegisterEvent = function(_, e) events[#events + 1] = e end }
+        return addon
+      end }
+    elseif name == "AceDB-3.0" then
+      return { New = function(_, _, defaults)
+        return { profile = deepcopy(defaults.profile), RegisterCallback = function() end }
+      end }
+    end
+    error("unexpected lib " .. tostring(name))
+  end
+  local ok, err = pcall(function()
+    local ns = {}
+    for _, f in ipairs(files) do load_addon(ns, "Drink/" .. f .. ".lua") end
+    addon:OnInitialize()
+    addon:OnEnable()
+  end)
+  _G.LibStub = saved.LibStub
+  if not ok then error(err, 0) end
+  return events
+end
+
+test("load: OnEnable works with no Snag loaded", function()
+  local events = enableWith({ "Logic", "Drinks", "Tally", "Defaults", "Compat", "Controller", "Drink" })
+  for _, ev in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_AURA", "PLAYER_ENTERING_WORLD",
+                        "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE" }) do
+    local found = false
+    for _, e in ipairs(events) do if e == ev then found = true end end
+    truthy(found, "registered " .. ev)
+  end
 end)

@@ -257,7 +257,8 @@ function ns.BuildOptions(getProfile)
   }
 end
 
-local USAGE = "|cff33ccffDrink|r: /drink (options), /drink test <fyi, heads, low, critical, unknown, announce, report, ready, drink>, /drink stock, /drink runs, /drink pause, /drink resume, /drink lock, /drink unlock, /drink debug"
+local PREFIX = "|cff33ccffDrink|r: "
+local USAGE = "|cff33ccffDrink|r: /drink (options), /drink test <fyi, heads, low, critical, unknown, announce, report, ready, drink>, /drink stock, /drink runs, /drink pause, /drink resume, /drink lock, /drink unlock, /drink bug, /drink debug"
 
 -- Returns nothing; `say` prints user-facing messages.
 function ns.HandleSlash(input, say)
@@ -302,6 +303,13 @@ function ns.HandleSlash(input, say)
     local ctrl = ns.ctrl and ns.ctrl()
     if not ctrl then return end
     say(ctrl:Resume() and "|cff33ccffDrink|r: group messages back on." or "|cff33ccffDrink|r: not paused.")
+  elseif cmd == "bug" then
+    -- Error reports come from the Snag addon now (## X-Snag in Drink.toc).
+    if SlashCmdList and SlashCmdList.SNAG then
+      say(PREFIX .. "Bug reports moved to Snag: type /snag.")
+    else
+      say(PREFIX .. "Install Snag to send bug reports.")
+    end
   elseif cmd == "lock" or cmd == "unlock" then
     if ns.Alert then ns.Alert.SetLocked(cmd == "lock") end
     if ns.NotifyOptionsChanged then ns.NotifyOptionsChanged() end
