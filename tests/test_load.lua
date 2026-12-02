@@ -274,3 +274,58 @@ test("load: glue resumes a pause when out of every group", function()
   for _, n in ipairs(names) do _G[n] = saved[n] end
   if not ok then error(err, 0) end
 end)
+
+-- I2: a mid-session update + /reload loads the new Drink.lua without the new BugReport.lua
+-- (new files need a client restart). Drink must still register its events.
+local function enableWith(files, withStart)
+  local addon, events = nil, {}
+  local saved = { LibStub = _G.LibStub }
+  _G.LibStub = function(name)
+    if name == "AceAddon-3.0" then
+      return { NewAddon = function(_, n)
+        addon = { name = n, RegisterEvent = function(_, e) events[#events + 1] = e end }
+        return addon
+      end }
+    elseif name == "AceDB-3.0" then
+      return { New = function(_, _, defaults)
+        return { profile = deepcopy(defaults.profile), global = deepcopy(defaults.global), RegisterCallback = function() end }
+      end }
+    end
+    error("unexpected lib " .. tostring(name))
+  end
+  local ok, err = pcall(function()
+    local ns = {}
+    for _, f in ipairs(files) do load_addon(ns, "Drink/" .. f .. ".lua") end
+    if withStart then ns.BugReport.Start = function(opts) return withStart(opts, events, addon) end end
+    addon:OnInitialize()
+    addon:OnEnable()
+    events.ns = ns
+  end)
+  _G.LibStub = saved.LibStub
+  if not ok then error(err, 0) end
+  return events
+end
+
+test("load: OnEnable works without BugReport.lua", function()
+  local events = enableWith({ "Logic", "Drinks", "Tally", "Defaults", "Compat", "Controller", "Drink" })
+  for _, ev in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_AURA", "PLAYER_ENTERING_WORLD",
+                        "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE" }) do
+    local found = false
+    for _, e in ipairs(events) do if e == ev then found = true end end
+    truthy(found, "registered " .. ev)
+  end
+  eq(events.ns.bugReporter, nil)
+end)
+
+test("load: OnEnable starts the bug reporter after registering Drink's events", function()
+  local at, gotState
+  local events = enableWith({ "BugReportCore", "BugReport", "Logic", "Drinks", "Tally", "Defaults", "Compat", "Controller",
+    "Drink" }, function(opts, evs, addon)
+      at = #evs
+      gotState = opts.state() == addon.db.global.bugReport
+      return { started = true, folder = opts.folder, slash = opts.slash }
+    end)
+  eq(at, 6, "all six events registered before Start")
+  truthy(gotState, "state() is db.global.bugReport")
+  eq(events.ns.bugReporter, { started = true, folder = "Drink", slash = "drink" })
+end)

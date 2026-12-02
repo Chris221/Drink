@@ -385,6 +385,15 @@ test("options: /drink bug hands the rest to the bug reporter; usage mentions it"
   truthy(usage[1]:find("/drink bug", 1, true), "usage mentions /drink bug")
 end)
 
+-- M2: the bug reporter never names the addon; Drink's say adds the prefix, once.
+test("options: /drink bug replies carry the Drink: prefix once", function()
+  ns.bugReporter = { HandleSlash = function(_, _, say) say("No errors captured."); say("|cff33ccffDrink|r: already") end }
+  local printed = {}
+  ns.HandleSlash("bug", function(m) printed[#printed + 1] = m end)
+  ns.bugReporter = nil
+  eq(printed, { "|cff33ccffDrink|r: No errors captured.", "|cff33ccffDrink|r: already" })
+end)
+
 test("defaults: global.bugReport starts with prompts on, dev off", function()
   eq(ns.defaults.global, { bugReport = { never = false, dev = false, recent = {} } })
   truthy(ns.defaults.profile and ns.defaults.char, "profile and char kept")

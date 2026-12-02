@@ -257,6 +257,7 @@ function ns.BuildOptions(getProfile)
   }
 end
 
+local PREFIX = "|cff33ccffDrink|r: "
 local USAGE = "|cff33ccffDrink|r: /drink (options), /drink test <fyi, heads, low, critical, unknown, announce, report, ready, drink>, /drink stock, /drink runs, /drink pause, /drink resume, /drink lock, /drink unlock, /drink bug, /drink debug"
 
 -- Returns nothing; `say` prints user-facing messages.
@@ -304,7 +305,11 @@ function ns.HandleSlash(input, say)
     say(ctrl:Resume() and "|cff33ccffDrink|r: group messages back on." or "|cff33ccffDrink|r: not paused.")
   elseif cmd == "bug" then
     local rest = (input or ""):match("^%s*%S+%s*(.-)%s*$")
-    if ns.bugReporter then ns.bugReporter:HandleSlash(rest, say) end
+    -- The reporter's replies don't name the addon; add Drink's prefix (once).
+    local function sayDrink(m)
+      if m:sub(1, #PREFIX) == PREFIX then say(m) else say(PREFIX .. m) end
+    end
+    if ns.bugReporter then ns.bugReporter:HandleSlash(rest, sayDrink) end
   elseif cmd == "lock" or cmd == "unlock" then
     if ns.Alert then ns.Alert.SetLocked(cmd == "lock") end
     if ns.NotifyOptionsChanged then ns.NotifyOptionsChanged() end
