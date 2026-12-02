@@ -95,14 +95,14 @@ function Reporter:encode(entry)
   end
 end
 
--- Which error a saved report string is for: its message's dedupe key, read back from the string
--- (saved reports from earlier sessions carry nothing else). Cached; false when it isn't a report.
+-- Which bug a saved report string is for, grouped as the site groups them (line numbers don't
+-- count, so a copy saved before an update matches), read back from the string: saved reports from
+-- earlier sessions carry nothing else. Cached; false when it isn't a report.
 function Reporter:reportKey(report)
   local keys = self.reportKeys
   local key = keys[report]
   if key == nil then
-    local message = Core.reportMessage(report)
-    key = message and Core.dedupeKey(message) or false
+    key = Core.reportGroup(report) or false
     if self.reportKeyCount >= 50 then -- re-encodes add strings; keep the cache small
       keys = {}
       self.reportKeys, self.reportKeyCount = keys, 0
@@ -114,7 +114,7 @@ function Reporter:reportKey(report)
 end
 
 -- Move the entry's report (current or not) to the front of recent. Saved reports of the same
--- error, from this session or earlier ones, go: the copy box keeps one line per error.
+-- bug, from this session or earlier ones, go: the copy box keeps one line per bug on the site.
 function Reporter:promote(entry)
   local recent = self:state().recent
   local key = self:reportKey(entry.report)

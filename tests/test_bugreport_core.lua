@@ -195,14 +195,39 @@ test("dedupeKey strips numbers and addresses but keeps the file:line", function(
   eq(K("bad face"), "bad face")
 end)
 
--- The saved recent list holds only report strings: their message is read back to tell which error
--- a string is for, so a newer report can replace an older one of the same error.
-test("reportMessage reads the message back out of a report", function()
-  eq(C.reportMessage(GOLDEN_DRINK), "Interface/AddOns/Drink/Logic.lua:88: attempt to index a nil value (local 'x')")
-  eq(C.reportMessage(GOLDEN_ZL_BLOCKED), "[ADDON_ACTION_BLOCKED] AddOn 'ZeldaLoot_Classic' tried to call the protected function 'CastSpellByName'.")
+-- The saved recent list holds only report strings: each is read back to tell which bug it is for,
+-- so a newer report can replace an older one of the same bug.
+test("reportGroup reads a report back, whatever its message holds", function()
+  eq(C.reportGroup(GOLDEN_DRINK), "Drink\nInterface/AddOns/Drink/Logic.lua:: attempt to index a nil value (local 'x')\n"
+    .. "Interface/AddOns/Drink/Logic.lua:in function 'ManaPercent'\n"
+    .. "Interface/AddOns/Drink/Controller.lua:in function <Interface/AddOns/Drink/Controller.lua>")
+  eq(C.reportGroup(GOLDEN_ZL_BLOCKED), "ZeldaLoot_Classic\n[ADDON_ACTION_BLOCKED] AddOn 'ZeldaLoot_Classic' tried to call "
+    .. "the protected function 'CastSpellByName'.\n")
+  -- Control bytes like scrub's placeholders, and an empty stack.
   local r = C.encode({ addon = "Drink", version = "1", interface = 1, build = "", flavor = "retail", locale = "enUS",
-    count = 1, time = 1, dev = false, message = "Interface/AddOns/Drink/A.lua:1: 959t959 = done", stack = "s" }, bit)
-  eq(C.reportMessage(r), "Interface/AddOns/Drink/A.lua:1: 959t959 = done")
-  eq(C.reportMessage("not a report"), nil)
-  eq(C.reportMessage(nil), nil)
+    count = 1, time = 1, dev = false, message = "Interface/AddOns/Drink/A.lua:1: \0019\002 = done", stack = "" }, bit)
+  eq(C.reportGroup(r), "Drink\nInterface/AddOns/Drink/A.lua:: \0019\002 = done\n")
+  eq(C.reportGroup("not a report"), nil)
+  eq(C.reportGroup(nil), nil)
+end)
+
+-- The copy box keeps one report per bug on the site, so it groups saved reports by the site's rule
+-- (addon-bugs src/Report/Fingerprint.php). The same fixture file sits in addon-bugs' tests: a change
+-- to either side that splits or merges a group fails a test.
+test("reportGroup groups the shared fixture exactly as the site does", function()
+  local cases = {}
+  for line in io.lines("tests/fixtures/bug-groups.txt") do
+    local label, report = line:match("^([^#%s]%S*) (%S+)$")
+    if label then cases[#cases + 1] = { label, C.reportGroup(report), report } end
+  end
+  truthy(#cases > 10, "fixture read")
+  for i, a in ipairs(cases) do
+    truthy(type(a[2]) == "string", "line " .. i .. " has a group")
+    for j = i + 1, #cases do
+      local b = cases[j]
+      eq(a[2] == b[2], a[1] == b[1], ("lines %d (%s) and %d (%s)"):format(i, a[1], j, b[1]))
+    end
+  end
+  eq(C.reportGroup("not a report"), nil)
+  eq(C.reportGroup(nil), nil)
 end)

@@ -469,8 +469,12 @@ test("bugreport: a new report replaces saved ones of the same error from earlier
   -- The same error again: still one line.
   r2:Capture("Interface/AddOns/Drink/B.lua:2: other", "")
   eq(#st.recent, 2)
-  -- A different line of the same file is a different error.
+  -- Moved to another line (an update shifted the code): the same error, as the site sees it.
   r2:Capture("Interface/AddOns/Drink/B.lua:3: other", "")
+  eq(#st.recent, 2)
+  eq(field(st.recent[1], "message"), "Interface/AddOns/Drink/B.lua:3: other")
+  -- The same message from another function is a different error.
+  r2:Capture("Interface/AddOns/Drink/B.lua:9: other", "[Interface/AddOns/Drink/B.lua]:9: in function 'Other'")
   eq(#st.recent, 3)
   -- Strings that aren't reports are left alone, not matched.
   table.insert(st.recent, "junk")

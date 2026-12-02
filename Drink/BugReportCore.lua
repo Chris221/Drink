@@ -82,13 +82,58 @@ local function unbase64(s)
   return table.concat(out)
 end
 
--- The message inside a report string, or nil when it isn't one.
-function Core.reportMessage(report)
+-- A report string's header and stack, or nil when it isn't one.
+local function decodeReport(report)
   if type(report) ~= "string" then return nil end
   local b64 = report:match("^!CSBug:1:([A-Za-z0-9+/]+=*):%x+$")
   if not b64 then return nil end
-  local header = unbase64(b64):match("^(.-)\n\n")
-  return header and header:match("\nmessage=([^\n]*)$") or nil
+  return unbase64(b64):match("^(.-)\n\n(.*)$")
+end
+
+-- Which bug on the site a report belongs to. A copy of the site's grouping rule (addon-bugs
+-- src/Report/Fingerprint.php), unhashed: the addon, the message without addresses, line numbers and
+-- long numbers, and the first 3 stack frames from the addon's own files without line numbers.
+-- tests/fixtures/bug-groups.txt is shared with the site's tests to keep the two in step.
+local GROUP_FRAMES = 3
+
+local function groupMessage(message)
+  message = message:gsub("table: 0x%x+", "table: <addr>")
+  message = message:gsub("%f[%w_]%x%x%x%x%x%x%x%x+%f[^%w_]", "<addr>")
+  message = message:gsub(":%d+:", "::")
+  return (message:gsub("%d%d%d%d+", "<n>"))
+end
+
+local function stripLineNumbers(s)
+  return (s:gsub(":%d+", ""))
+end
+
+-- [string "@path"]:88: in function 'X'   or   [path]:88: in function 'X'  ->  "path:in function 'X'"
+local function groupFrame(line)
+  local path, rest = line:match("^%s*%[string \"@([^\"%]]*)\"?%]:%d*:?%s*(.*)$")
+  if not path then path, rest = line:match("^%s*%[([^\"%]]*)\"?%]:%d*:?%s*(.*)$") end
+  if path then return stripLineNumbers(path) .. ":" .. stripLineNumbers(rest) end
+  return stripLineNumbers(line:match("^%s*(.-)%s*$"))
+end
+
+function Core.reportGroup(report)
+  local header, stack = decodeReport(report)
+  if not header then return nil end
+  local addon = header:match("^addon=([^\n]*)")
+  local message = header:match("\nmessage=([^\n]*)$")
+  if not addon or not message then return nil end
+  local frames = {}
+  -- Blocked actions: the message already names the event and function; the stack is BugGrabber's.
+  if not (message:find("^%[ADDON_ACTION_BLOCKED%]") or message:find("^%[ADDON_ACTION_FORBIDDEN%]")) then
+    local own = "AddOns/" .. addon .. "/"
+    for line in (stack:gsub("\r\n?", "\n")):gmatch("[^\n]+") do
+      line = line:gsub("\\", "/")
+      if line:find(own, 1, true) then
+        frames[#frames + 1] = groupFrame(line)
+        if #frames == GROUP_FRAMES then break end
+      end
+    end
+  end
+  return addon .. "\n" .. groupMessage(message) .. "\n" .. table.concat(frames, "\n")
 end
 
 function Core.truncateUtf8(s, maxBytes)
