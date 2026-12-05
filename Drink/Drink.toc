@@ -1,4 +1,4 @@
-## Interface: 16001, 50504, 120105, 120107
+## Interface: 16001, 50504, 120107, 120200
 ## Title: |cff33ccffDrink|r
 ## Notes: Drink alerts for anyone with mana: tells you when to drink after combat and announces it to your group.
 ## Author: Chris221221
