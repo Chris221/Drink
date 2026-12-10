@@ -1,6 +1,10 @@
 # [Drink](https://www.curseforge.com/wow/addons/drink)
 
 ## Changes
+### Changes in 1.4.0
+- Drink now recognizes drinks and conjured water on non-English clients (German, French, Spanish, Portuguese, Italian, Russian, Korean and Chinese), not just English. On those clients, a one-time chat note asks you to report anything it gets wrong
+- Marked as up to date for retail 12.2.0
+
 ### Changes in 1.3.0
 - Drink's Lua errors now go to [Snag](https://github.com/Chris221/Snag), which addon managers install with Drink. When Drink hits a bug, a chat line says so; type `/snag` to copy the report and paste it at chrissiena.com/bugs. `/drink bug` points you there
 
