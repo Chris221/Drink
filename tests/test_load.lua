@@ -35,7 +35,7 @@ end)
 test("load: toc file order and existence", function()
   local files = tocFiles()
   eq(files, { "embeds.xml", "Logic.lua", "Drinks.lua", "Tally.lua", "Defaults.lua", "Compat.lua", "Controller.lua",
-    "Alert.lua", "DrinkButton.lua", "Options.lua", "Drink.lua" })
+    "Alert.lua", "DrinkButton.lua", "Options.lua", "Feedback.lua", "Drink.lua" })
   for _, f in ipairs(files) do truthy(exists("Drink/" .. f), "missing Drink/" .. f) end
 end)
 
@@ -319,4 +319,79 @@ test("load: OnEnable works with no Snag loaded", function()
     for _, e in ipairs(events) do if e == ev then found = true end end
     truthy(found, "registered " .. ev)
   end
+end)
+
+-- Not in English: one note per account asking for feedback, a while after logging in.
+test("load: glue shows the language feedback note once, after login, out of combat", function()
+  local addon, db
+  local names = { "LibStub", "IsInInstance", "GetInstanceInfo", "time", "C_Timer", "InCombatLockdown", "UnitBuff",
+    "C_UnitAuras", "GetTime", "GetLocale", "print" }
+  local saved = {}
+  for _, n in ipairs(names) do saved[n] = _G[n] end
+  local timers, printed, fighting = {}, {}, false
+  _G.IsInInstance = function() return false, "none" end
+  _G.GetInstanceInfo = function() return "Elwynn", "none" end
+  _G.time = function() return 1 end
+  _G.GetTime = function() return 1 end
+  _G.C_Timer = { After = function(delay, fn) timers[#timers + 1] = { delay = delay, fn = fn } end }
+  _G.InCombatLockdown = function() return fighting end
+  _G.UnitBuff = function() return nil end
+  _G.C_UnitAuras = nil
+  _G.GetLocale = function() return "deDE" end
+  _G.LibStub = function(name)
+    if name == "AceAddon-3.0" then
+      return { NewAddon = function(_, n) addon = { name = n }; return addon end }
+    elseif name == "AceDB-3.0" then
+      return { New = function(_, _, defaults)
+        db = { profile = deepcopy(defaults.profile), char = deepcopy(defaults.char), global = {},
+               RegisterCallback = function() end }
+        return db
+      end }
+    end
+    error("unexpected lib " .. tostring(name))
+  end
+  local function login()
+    addon:PLAYER_ENTERING_WORLD("PLAYER_ENTERING_WORLD", true, false)
+    local due = timers; timers = {}
+    _G.print = function(m) printed[#printed + 1] = m end
+    for _, t in ipairs(due) do t.fn() end
+    _G.print = saved.print
+  end
+  local ok, err = pcall(function()
+    local ns = {}
+    for _, f in ipairs({ "Logic", "Drinks", "Tally", "Defaults", "Compat", "Controller", "Feedback", "Drink" }) do
+      load_addon(ns, "Drink/" .. f .. ".lua")
+    end
+    addon:OnInitialize()
+    fighting = true
+    login()
+    eq(#printed, 0, "not in combat")
+    fighting = false
+    login()
+    eq(#printed, 1)
+    truthy(printed[1]:find("Getränk", 1, true), "in the game's language")
+    truthy(printed[1]:find("github.com/Chris221/Drink/issues", 1, true))
+    login()
+    eq(#printed, 1, "only once")
+  end)
+  for _, n in ipairs(names) do _G[n] = saved[n] end
+  if not ok then error(err, 0) end
+end)
+
+test("feedback: no note on English clients; other languages without a translation get English", function()
+  local ns = {}
+  load_addon(ns, "Drink/Feedback.lua")
+  local F = ns.Feedback
+  eq(F.Message("enUS"), nil)
+  eq(F.Message("enGB"), nil)
+  for _, loc in ipairs({ "deDE", "frFR", "esES", "esMX", "ptBR", "itIT", "ruRU", "koKR", "zhCN", "zhTW", "xxXX" }) do
+    truthy(F.Message(loc) and F.Message(loc):find("github.com/Chris221/Drink/issues", 1, true), loc)
+  end
+  truthy(F.Message("xxXX"):find("written in English", 1, true))
+  local said = {}
+  local store = {}
+  eq(F.ShowOnce(store, "enUS", function(m) said[#said + 1] = m end), false)
+  eq(store.localeFeedbackShown, nil, "English clients are never marked, so switching language still shows it")
+  eq(F.ShowOnce(nil, "deDE", function(m) said[#said + 1] = m end), false)
+  eq(#said, 0)
 end)

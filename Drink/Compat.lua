@@ -31,20 +31,30 @@ end
 -- Returns whether a drink buff is up and, where the game says, when it runs out (GetTime
 -- seconds; nil if hidden). Returns nil when the game won't let me read my buffs at all
 -- (battlegrounds): that's "can't tell", not "not drinking".
+-- Drink buffs learned from the drinks in my bags (see learnDrinkSpell): their spell IDs and
+-- names in the client's language. Kept for the session, as the last drink leaves my bags
+-- the moment I drink it.
+local learnedIds, learnedNames = {}, {}
+
+local function isLearnedDrink(name, spellId)
+  if spellId ~= nil and not isSecret(spellId) and learnedIds[spellId] then return true end
+  return name ~= nil and not isSecret(name) and learnedNames[name] == true
+end
+
 function Compat.IsDrinking(nameSet)
   local getAura = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
   for i = 1, 255 do
-    local name, ends, _
+    local name, ends, spellId, _
     if getAura then
       local ok, aura = pcall(getAura, "player", i, "HELPFUL")
       if not ok then return nil end
       if not aura then return false end
-      name, ends = aura.name, aura.expirationTime
+      name, ends, spellId = aura.name, aura.expirationTime, aura.spellId
     else
-      name, _, _, _, _, ends = UnitBuff("player", i)
+      name, _, _, _, _, ends, _, _, _, spellId = UnitBuff("player", i)
       if not name then return false end
     end
-    if not isSecret(name) and Logic.IsDrinkAura(name, nameSet) then
+    if (not isSecret(name) and Logic.IsDrinkAura(name, nameSet)) or isLearnedDrink(name, spellId) then
       if isSecret(ends) or type(ends) ~= "number" then ends = nil end
       return true, ends
     end
@@ -174,11 +184,24 @@ local function isUsable(id, minLevel)
   return true
 end
 
+-- A drink's buff is the spell its item casts: remember that spell for IsDrinking. Only in other
+-- languages: in English the buff names option already says which buffs count.
+local function learnDrinkSpell(id)
+  local locale = GetLocale and GetLocale()
+  if locale == "enUS" or locale == "enGB" then return end
+  local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+  if not f then return end
+  local spellName, spellId = f(id)
+  if type(spellId) == "number" then learnedIds[spellId] = true end
+  if type(spellName) == "string" and spellName ~= "" then learnedNames[spellName] = true end
+end
+
 local function parsedFor(id, name)
   local cached = parseCache[id]
   if cached == nil then
     local lines = tooltipLines(id)
-    cached = { parsed = Drinks.ParseTooltip(lines) or false, conjured = Drinks.IsConjured(name, lines) }
+    cached = { parsed = Drinks.ParseTooltip(lines) or false, conjured = Drinks.IsConjured(name, lines, ITEM_CONJURED) }
+    if cached.parsed then learnDrinkSpell(id) end
     -- A 0-1 line tooltip means item data hadn't loaded yet: don't remember it as "not a drink".
     if cached.parsed or #lines >= 2 then parseCache[id] = cached end
   end

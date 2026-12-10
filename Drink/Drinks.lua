@@ -11,42 +11,140 @@ local KEEP_GAPS = 5
 local MIN_GAPS = 3
 local DEFAULT_SECONDS = 30
 
-local function num(s)
-  return tonumber((string.gsub(s, "[,%.]", "")))
+-- Tooltip reading, in every client language -----------------------------------------
+-- Each language orders the words differently ("Restores 4200 mana over 30 sec", "Stellt im
+-- Verlauf von 30 Sek. 4200 Mana wieder her", "30초에 걸쳐 총 4200의 마나"), so no fixed pattern:
+-- find the numbers, then tell them apart by what's next to them. A number followed by a time
+-- unit is the duration, one followed by % is a percent, and the mana amount is the one nearest
+-- the word for mana. Real lines from every language are in tests/locale_tooltips.lua.
+-- Keywords are matched on text lowercased with string.lower, which only touches A-Z.
+
+-- Every drink (and food & drink) says you must stay seated; potions and mana gems don't.
+-- Only the text before this phrase counts: well-fed bonuses come after it.
+local SEATED = {
+  "remain seated",          -- enUS (also itIT on Classic, which shows English)
+  "앉아 있어야",              -- koKR
+  "rester assis", "position assise", -- frFR
+  "sitzen",                 -- deDE: "sitzen bleiben", "sitzenbleiben"
+  "坐姿",                   -- zhCN, zhTW
+  "sentado",                -- esES, esMX, ptBR
+  "с места",                -- ruRU: "...если встать с места"
+  "sederti",                -- itIT
+}
+local MANA = { "mana", "maná", "маны", "мана", "마나", "法力" }
+-- "...1% of your mana every second over 20 sec": the percent is per second.
+local PER_SECOND = {
+  "per second", "every second", "초마다", "par seconde", "jede sekunde", "每秒",
+  "cada segundo", "por segundo", "раз в сек", "ogni secondo", "al secondo",
+}
+-- Right after a number, these make it a duration in seconds. A bare "s" only when it stands alone.
+local SECONDS = { "^%s*sec", "^%s*sek", "^%s*сек", "^%s*초", "^%s*秒", "^%s*s$", "^%s*s[%s%.,;:]" }
+local MIN_DRINK_SECONDS = 10 -- shorter durations are "every 5 sec" bonuses, not drinking
+
+-- Where the first of these words starts in text, and where it ends.
+local function findAny(text, words)
+  local best, bestEnd
+  for _, w in ipairs(words) do
+    local s, e = string.find(text, w, 1, true)
+    if s and (not best or s < best) then best, bestEnd = s, e end
+  end
+  return best, bestEnd
 end
 
-local PATTERNS = {
-  { "Restores ([%d,%.]+) health and ([%d,%.]+) mana over (%d+) sec", function(_, m, s) return { mana = num(m), seconds = tonumber(s) } end },
-  { "Restores ([%d,%.]+) mana over (%d+) sec", function(m, s) return { mana = num(m), seconds = tonumber(s) } end },
-  { "Restores (%d+)%% of your mana per second for (%d+) sec", function(p, s) return { pct = tonumber(p) * tonumber(s), seconds = tonumber(s) } end },
-  { "Restores (%d+)%% of your mana over (%d+) sec", function(p, s) return { pct = tonumber(p), seconds = tonumber(s) } end },
-  { "Restores (%d+)%% health and mana over (%d+) sec", function(p, s) return { pct = tonumber(p), seconds = tonumber(s) } end },
-}
-
--- Every drink (and food & drink) says "Must remain seated"; channeled mana potions and gems don't.
-local function seated(lines)
-  for _, line in ipairs(lines) do
-    if type(line) == "string" and string.find(string.lower(line), "remain seated", 1, true) then return true end
+local function matchesAny(text, patterns)
+  for _, p in ipairs(patterns) do
+    if string.find(text, p) then return true end
   end
   return false
+end
+
+-- The number starting at i: digits, then groups of exactly three after a "," "." or space
+-- (thousands, as each language writes them), then an optional 1-2 digit decimal part, dropped.
+-- Returns the whole-number value and the index of its last character.
+local function readNumber(s, i)
+  local _, j = string.find(s, "^%d+", i)
+  local digits = string.sub(s, i, j)
+  while true do
+    local grp = string.match(s, "^[,%. ](%d%d%d)", j + 1)
+    if not grp or string.find(s, "^%d", j + 5) then break end
+    digits = digits .. grp
+    j = j + 4
+  end
+  local frac = string.match(s, "^[,%.](%d%d?)", j + 1)
+  if frac and not string.find(s, "^%d", j + 2 + #frac) then j = j + 1 + #frac end
+  return tonumber(digits), j
+end
+
+local function normalize(line)
+  line = string.gsub(line, "\194\160", " ")         -- no-break space
+  line = string.gsub(line, "\226\128\175", " ")     -- narrow no-break space (French)
+  line = string.gsub(line, "\226\128\137", " ")     -- thin space
+  return string.lower(line)
+end
+
+-- One tooltip line (already cut before the "seated" phrase). Returns the parsed drink or nil.
+local function parseLine(text)
+  local manaAt, manaEnd = findAny(text, MANA)
+  if not manaAt then return nil end
+  local durations, amounts = {}, {}
+  local i = 1
+  while true do
+    local s = string.find(text, "%d", i)
+    if not s then break end
+    local value, e = readNumber(text, s)
+    local rest = string.sub(text, e + 1)
+    if matchesAny(rest, SECONDS) then
+      if value ~= 1 then durations[#durations + 1] = { value = value, from = s, to = e } end -- "1초마다" is per second
+    else
+      local pct = string.find(rest, "^%s*%%") ~= nil
+      amounts[#amounts + 1] = { value = value, pct = pct, from = s, to = e }
+    end
+    i = e + 1
+  end
+  if #amounts == 0 or #durations == 0 then return nil end
+
+  local function distance(n) -- in bytes, to the near edge of the mana word
+    if n.to < manaAt then return manaAt - n.to end
+    return n.from - manaEnd
+  end
+  local amount = amounts[1]
+  for _, a in ipairs(amounts) do
+    if distance(a) < distance(amount) then amount = a end
+  end
+  -- The duration nearest the mana word too: "...mana every 5 sec" is a bonus, not 5 s of drinking.
+  local duration = durations[1]
+  for _, d in ipairs(durations) do
+    if distance(d) < distance(duration) then duration = d end
+  end
+  local seconds = duration.value
+  if not seconds or seconds < MIN_DRINK_SECONDS or not amount.value or amount.value <= 0 then return nil end
+
+  local perSecond = findAny(text, PER_SECOND) ~= nil
+  if amount.pct then
+    return { pct = perSecond and amount.value * seconds or amount.value, seconds = seconds }
+  end
+  return { mana = perSecond and amount.value * seconds or amount.value, seconds = seconds }
 end
 
 -- lines: tooltip text lines. Returns {mana=, seconds=} or {pct=, seconds=}, or nil if not a drink.
 function Drinks.ParseTooltip(lines)
   lines = lines or {}
-  if not seated(lines) then return nil end
+  local texts, seated = {}, false
   for _, line in ipairs(lines) do
     if type(line) == "string" then
-      for _, p in ipairs(PATTERNS) do
-        local a, b, c = string.match(line, p[1])
-        if a then
-          local parsed = p[2](a, b, c)
-          if parsed and (parsed.mana or parsed.pct) and parsed.seconds and parsed.seconds > 0 then
-            return parsed
-          end
-        end
+      local text = normalize(line)
+      local cut = findAny(text, SEATED)
+      if cut then
+        seated = true
+        text = string.sub(text, 1, cut - 1)
       end
+      texts[#texts + 1] = text
     end
+  end
+  if not seated then return nil end
+  for _, text in ipairs(texts) do
+    local parsed = parseLine(text)
+    if parsed then return parsed end
   end
   return nil
 end
@@ -58,10 +156,11 @@ function Drinks.Resolve(parsed, maxMana)
   return parsed.mana, parsed.seconds
 end
 
-function Drinks.IsConjured(name, lines)
+-- label: the game's own "Conjured Item" line in the client's language (ITEM_CONJURED).
+function Drinks.IsConjured(name, lines, label)
   if type(name) == "string" and string.find(name, "^Conjured") then return true end
   for _, line in ipairs(lines or {}) do
-    if line == "Conjured Item" then return true end
+    if line == "Conjured Item" or (label and line == label) then return true end
   end
   return false
 end
