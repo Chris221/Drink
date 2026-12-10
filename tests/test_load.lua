@@ -23,7 +23,18 @@ end
 
 test("load: toc metadata", function()
   local _, meta = tocFiles()
-  eq(meta["Interface"], "16001, 50504, 120105, 120107")
+  -- The nightly update-interface workflow bumps these numbers, so check the shape rather
+  -- than exact versions: a list of interface numbers covering Forever (1.x), Mists (5.x)
+  -- and retail (12.x).
+  local majors = {}
+  for v in meta["Interface"]:gmatch("[^,]+") do
+    local n = tonumber(v:match("^%s*(%d+)%s*$"))
+    truthy(n, "Interface entry is not a number: " .. v)
+    majors[math.floor(n / 10000)] = true
+  end
+  truthy(majors[1], "Interface is missing the Forever (1.x) version")
+  truthy(majors[5], "Interface is missing the Mists (5.x) version")
+  truthy(majors[12], "Interface is missing the retail (12.x) version")
   eq(meta["SavedVariables"], "DrinkDB")
   eq(meta["Title"], "|cff33ccffDrink|r")
   -- The icon path must point at a file that ships in the addon folder.
