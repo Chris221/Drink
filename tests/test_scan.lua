@@ -2,7 +2,8 @@
 local NAMES = { "Enum", "UnitPower", "UnitPowerMax", "issecretvalue", "NUM_BAG_SLOTS", "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
   "C_Container", "GetContainerNumSlots", "GetContainerItemID", "GetContainerItemInfo", "C_Item", "GetItemInfo",
   "C_TooltipInfo", "CreateFrame", "WorldFrame", "UnitLevel", "IsUsableItem", "GetItemCooldown",
-  "DrinkScanTooltipTextLeft1", "DrinkScanTooltipTextLeft2", "DrinkScanTooltipTextLeft3" }
+  "DrinkScanTooltipTextLeft1", "DrinkScanTooltipTextLeft2", "DrinkScanTooltipTextLeft3",
+  "GetItemSpell", "ITEM_CONJURED", "UnitBuff", "C_UnitAuras", "GetLocale" }
 
 -- A world: items by id = { name, minLevel, lines = {...}, usable = bool, cd = {start, dur} }
 -- bags[bag] = { [slot] = { id, count } }
@@ -165,4 +166,59 @@ test("scan: only equipped bags are scanned (MoP Classic bag 5 is a bank bag)", f
   end)
   BAGS[5] = nil
   if not ok then error(err, 0) end
+end)
+
+-- Other languages ------------------------------------------------------------------
+
+test("scan: a German client's conjured water, by the game's own label", function()
+  local g = world()
+  g.ITEM_CONJURED = "Herbeigezauberter Gegenstand"
+  local saved = ITEMS[2]
+  ITEMS[2] = { name = "Herbeigezaubertes Sprudelwasser", minLevel = 45, lines = { "Herbeigezaubertes Sprudelwasser",
+    "Herbeigezauberter Gegenstand", "Benutzen: Stellt im Verlauf von 30 Sek. 4200 Punkt(e) Mana wieder her. Ihr müsst beim Trinken sitzen bleiben." } }
+  local ok, err = pcall(with_world, g, function(C)
+    local d = byName(C.ScanDrinks({}))["Herbeigezaubertes Sprudelwasser"]
+    eq(d and d.mana, 4200)
+    eq(d and d.conjured, true)
+  end)
+  ITEMS[2] = saved
+  if not ok then error(err, 0) end
+end)
+
+test("scan: a drink's own spell counts as drinking, by ID or by its name in any language", function()
+  local g = world()
+  g.GetItemSpell = function(id) if id == 1 then return "Trinken", 430 end end
+  local buff
+  g.C_UnitAuras = { GetAuraDataByIndex = function(_, i) if i == 1 then return buff end end }
+  with_world(g, function(C)
+    buff = { name = "Trinken", spellId = 999, expirationTime = 40 }
+    eq(C.IsDrinking({}), false, "nothing learned before a scan")
+    C.ScanDrinks({})
+    eq({ C.IsDrinking({}) }, { true, 40 }, "by localized name")
+    buff = { name = "Something else", spellId = 430 }
+    eq(C.IsDrinking({}), true, "by spell ID")
+    buff = { name = "Getränk", spellId = 1 }
+    eq(C.IsDrinking({}), false)
+  end)
+end)
+
+test("scan: legacy UnitBuff spell ID is the 10th return", function()
+  local g = world()
+  g.GetItemSpell = function(id) if id == 1 then return "Trinken", 430 end end
+  g.UnitBuff = function(_, i) if i == 1 then return "x", nil, 0, nil, 30, 77, nil, nil, nil, 430 end end
+  with_world(g, function(C)
+    C.ScanDrinks({})
+    eq({ C.IsDrinking({}) }, { true, 77 })
+  end)
+end)
+
+test("scan: English clients don't learn drink buffs; the buff names option decides", function()
+  local g = world()
+  g.GetLocale = function() return "enUS" end
+  g.GetItemSpell = function(id) if id == 1 then return "Drink", 430 end end
+  g.C_UnitAuras = { GetAuraDataByIndex = function(_, i) if i == 1 then return { name = "Drink", spellId = 430 } end end }
+  with_world(g, function(C)
+    C.ScanDrinks({})
+    eq(C.IsDrinking({}), false, "a buff name removed from the list stays ignored")
+  end)
 end)

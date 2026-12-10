@@ -123,6 +123,7 @@ function Drink:OnEnable()
   self:RegisterEvent("PLAYER_ENTERING_WORLD")
   self:RegisterEvent("ZONE_CHANGED_NEW_AREA")
   self:RegisterEvent("GROUP_ROSTER_UPDATE") -- /drink pause ends when I leave the group
+  self:RegisterEvent("BAG_UPDATE_DELAYED") -- learn the drink buffs of what's in my bags
   if C_RestrictedActions then self:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED") end
   -- The game's Edit Mode also unlocks the alert and the drink button while it's open.
   if Compat.WatchEditMode then
@@ -147,6 +148,13 @@ function Drink:PLAYER_REGEN_ENABLED()
   ctrl:OnCombatEnd()
 end
 
+-- Scanning remembers each drink's buff (its spell ID and name in the game's language), so
+-- IsDrinking knows it before I first drink. Fires at login once bags load, and after each change.
+function Drink:BAG_UPDATE_DELAYED()
+  if InCombatLockdown and InCombatLockdown() then return end
+  if Compat.ScanDrinks then Compat.ScanDrinks(overrideSet) end
+end
+
 function Drink:UNIT_AURA(_, unit)
   if unit == "player" then ctrl:OnAuraChanged() end
 end
@@ -154,7 +162,14 @@ end
 -- Group info isn't settled the moment I log in: check a pause a little later (not on /reload),
 -- and until then ignore roster updates, which can say "no group" before the group arrives.
 local LOGIN_GROUP_CHECK = 5
+local LOGIN_FEEDBACK_NOTE = 10 -- after the login chat spam
 local groupSettled = false
+
+-- Not in English: once per account, ask for word of anything that doesn't work (Feedback.lua).
+local function feedbackNote()
+  if InCombatLockdown and InCombatLockdown() then return end -- next login, then
+  if ns.Feedback and GetLocale then ns.Feedback.ShowOnce(Drink.db.global, GetLocale(), print) end
+end
 
 function Drink:PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
   ctrl:SyncDrinking()
@@ -164,6 +179,7 @@ function Drink:PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
       groupSettled = true
       ctrl:OnGroupChanged()
     end)
+    env.after(LOGIN_FEEDBACK_NOTE, feedbackNote)
   elseif isReloadingUi then
     groupSettled = true
   end
