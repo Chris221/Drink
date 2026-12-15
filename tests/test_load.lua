@@ -207,7 +207,7 @@ end)
 
 test("load: key binding file binds the drink button", function()
   local f = assert(io.open("Drink/Bindings.xml", "r"))
-  local xml = f:read("a"); f:close()
+  local xml = f:read("*a"); f:close()
   truthy(xml:find('name="CLICK DrinkUseButton:LeftButton"', 1, true), "click binding")
   truthy(xml:find('header="DRINK"', 1, true), "header")
 end)
