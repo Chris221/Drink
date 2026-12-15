@@ -45,8 +45,8 @@ end)
 
 test("load: toc file order and existence", function()
   local files = tocFiles()
-  eq(files, { "embeds.xml", "Logic.lua", "Drinks.lua", "Tally.lua", "Defaults.lua", "Compat.lua", "Controller.lua",
-    "Alert.lua", "DrinkButton.lua", "Options.lua", "Feedback.lua", "Drink.lua" })
+  eq(files, { "embeds.xml", "Locale.lua", "Logic.lua", "Drinks.lua", "Tally.lua", "Defaults.lua", "Compat.lua", "Controller.lua",
+    "Alert.lua", "DrinkButton.lua", "Panels.lua", "Options.lua", "Feedback.lua", "Drink.lua" })
   for _, f in ipairs(files) do truthy(exists("Drink/" .. f), "missing Drink/" .. f) end
 end)
 

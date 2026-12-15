@@ -5,6 +5,8 @@ ns.defaults = {
   profile = {
     alert = {
       enabled = true,
+      smart = false, predict = false, compact = false, intensity = 0.8,
+      progress = true, readySound = false,
       minFightSeconds = 3,
       skipAtFull = true,
       onlyInGroup = false,
@@ -21,10 +23,10 @@ ns.defaults = {
     cutoffs = { fyi = 80, heads = 50, low = 20 },
     -- text: the alert's wording; %m is replaced with the mana %.
     tiers = {
-      fyi      = { enabled = true, duration = 2, text = "Top up?  %m% mana" },
-      heads    = { enabled = true, duration = 3, sound = true, text = "Drink soon  %m% mana" },
-      low      = { enabled = true, duration = 4, sound = true, text = "DRINK!  %m% mana" },
-      critical = { enabled = true, duration = 6, sound = true, flash = true, text = "DRINK!  %m% mana" },
+      fyi      = { enabled = true, duration = 2, size = 18, font = "default", cue = "default", text = "Top up?  %m% mana" },
+      heads    = { enabled = true, duration = 3, size = 24, font = "default", cue = "default", sound = true, text = "Drink soon  %m% mana" },
+      low      = { enabled = true, duration = 4, size = 32, font = "default", cue = "default", sound = true, text = "DRINK!  %m% mana" },
+      critical = { enabled = true, duration = 6, size = 44, font = "default", cue = "default", sound = true, flash = true, text = "DRINK!  %m% mana" },
     },
     announce = {
       enabled = true,
@@ -49,6 +51,7 @@ ns.defaults = {
       template = "Ready — %m% mana",
     },
     mage = {
+      noConjured = true,
       enabled = true,
       channel = "WHISPER", -- or "GROUP"
       template = "Could I get some water please?",
@@ -59,18 +62,32 @@ ns.defaults = {
     recommend = {
       enabled = true,
       below = 80,          -- only recommend below this mana % (100 = always)
-      seconds = 5,         -- how long the drink button stays up
+      seconds = 10,        -- how long the drink button stays up
+      favorite = "",
       preferConjured = true,
       useDowntime = true,
       overrides = "",      -- "name or itemID = mana[, seconds]" per line
       stats = true,        -- print time-to-full / drinks needed when I start drinking
     },
     -- learn: in a dungeon I've run before, go by what it took in place of the fixed threshold
-    stock = { enabled = true, threshold = 20, midRun = true, learn = true },
+    stock = { vendor = true, enabled = true, threshold = 20, midRun = true, learn = true },
     -- Dungeon run tally (see Tally.lua); summary = print it when I leave
-    tally = { enabled = true, summary = true },
+    tally = { expanded = false, enabled = true, summary = true },
     button = { point = { "CENTER", "CENTER", 0, 110 }, size = 40 },
   },
   -- Per character: the open dungeon run and the finished ones (see Tally.lua).
   char = { runs = {} },
 }
+
+if ns.localized then
+  local p, L = ns.defaults.profile, ns.L
+  local mana = " %m% " .. L("Mana")
+  p.tiers.fyi.text = L("Top up?") .. mana
+  p.tiers.heads.text = L("Drink soon") .. mana
+  p.tiers.low.text = L("DRINK!") .. mana
+  p.tiers.critical.text = p.tiers.low.text
+  p.announce.template = L("Drinking") .. " —" .. mana
+  p.ready.template = L("Ready") .. " —" .. mana
+  p.report.template = L("Mana") .. ": %m%"
+  p.mage.template = L(p.mage.template)
+end

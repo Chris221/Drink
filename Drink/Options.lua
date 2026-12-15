@@ -1,6 +1,75 @@
 -- Options panel (AceConfig) and /drink slash commands.
 local ADDON, ns = ...
 
+local L = ns.L or function(s) return s end
+
+local function shared()
+  return LibStub and LibStub("LibSharedMedia-3.0", true)
+end
+
+function ns.Media(kind, key)
+  if key == "numbers" and NumberFontNormal then return NumberFontNormal:GetFont() end
+  if not key or key:sub(1, 4) ~= "lsm:" then return end
+  local lib = shared()
+  if lib then return lib:Fetch(kind, key:sub(5), true) end
+end
+
+local function mediaChoices(kind)
+  local choices = { default = L("Default") }
+  if kind == "font" then choices.numbers = L("Number font") end
+  if kind == "sound" then
+    choices.heads, choices.low, choices.critical = L("Chime"), L("Ready check"), L("Raid warning")
+  end
+  local lib = shared()
+  if lib then
+    for name in pairs(lib:HashTable(kind)) do choices["lsm:" .. name] = name end
+  end
+  return choices
+end
+
+local function preset(p, mode)
+  if mode == "custom" and not p.beforePreset then return end
+  -- Snapshot just the fields touched by presets, once across consecutive switches.
+  local saved = { instanceOnly = p.instanceOnly }
+  if mode == "custom" then
+    p.instanceOnly = p.beforePreset.instanceOnly
+  else
+    p.instanceOnly = true
+  end
+  local function apply(section, key, value)
+    saved[section] = saved[section] or {}
+    local target = p[section] or p.tiers[section]
+    saved[section][key] = target[key]
+    if mode == "custom" then
+      local previous = p.beforePreset[section]
+      if previous and previous[key] ~= nil then target[key] = previous[key] end
+    else
+      target[key] = value
+    end
+  end
+  apply("alert", "enabled", true)
+  apply("alert", "smart", mode ~= "solo")
+  apply("alert", "progress", mode ~= "minimal")
+  apply("alert", "onlyInGroup", false)
+  apply("alert", "readySound", false)
+  apply("recommend", "enabled", true)
+  apply("stock", "enabled", mode ~= "minimal")
+  apply("recommend", "stats", mode ~= "minimal")
+  apply("report", "enabled", false)
+  for _, key in ipairs({ "announce", "ready" }) do
+    apply(key, "enabled", mode == "healer")
+    apply(key, "channel", "AUTO")
+  end
+  for _, key in ipairs({ "fyi", "heads", "low", "critical" }) do
+    apply(key, "enabled", mode ~= "minimal" or key == "low" or key == "critical")
+    if key ~= "fyi" then apply(key, "sound", mode ~= "solo") end
+  end
+  apply("fyi", "cue", mode == "solo" and "default" or p.tiers.fyi.cue)
+  apply("critical", "flash", mode ~= "solo")
+  if mode == "custom" then p.beforePreset = nil
+  elseif not p.beforePreset then p.beforePreset = saved end
+end
+
 local CHANNELS = {
   AUTO = "Auto",
   INSTANCE_CHAT = "Instance",
@@ -60,9 +129,13 @@ function ns.BuildOptions(getProfile)
         local fyi, heads, low = c.fyi, c.heads, c.low
         if key == "fyi" then fyi = v elseif key == "heads" then heads = v else low = v end
         if fyi > heads and heads > low then return true end
-        return "Cutoffs must stay in order: FYI > Heads-up > Low."
+        return L("Cutoffs must stay in order: FYI > Heads-up > Low.")
       end,
     })
+  end
+
+  local function action(name, fn)
+    return { type = "execute", name = name, order = nextOrder(), width = "double", func = fn }
   end
 
   local function tierGroup(key)
@@ -71,15 +144,20 @@ function ns.BuildOptions(getProfile)
       args = {
         enabled = opt("toggle", { "tiers", key, "enabled" }, "Enabled"),
         duration = opt("range", { "tiers", key, "duration" }, "Seconds on screen", { min = 1, max = 15, step = 1 }),
+        size = opt("range", { "tiers", key, "size" }, "Font size", { min = 12, max = 72, step = 1 }),
+        font = opt("select", { "tiers", key, "font" }, "Font", { width = "double", values = function() return mediaChoices("font") end }),
         text = opt("input", { "tiers", key, "text" }, "Alert text",
           { width = "full", desc = "%m is replaced with your mana %. Leave it empty to go back to the default." }),
         test ={ type = "execute", name = "Test", order = nextOrder(), func = function() preview(key) end },
       },
     }
+    g.args.cue = opt("select", { "tiers", key, "cue" }, "Sound",
+      { width = "double", values = function() return mediaChoices("sound") end })
     if key ~= "fyi" then
       g.args.sound = opt("toggle", { "tiers", key, "sound" }, "Play sound")
     end
     if key == "critical" then
+      g.args.intensity = opt("range", { "alert", "intensity" }, "Flash intensity", { min = 0, max = 1, step = 0.05, isPercent = true })
       g.args.flash = opt("toggle", { "tiers", "critical", "flash" }, "Red screen-edge flash")
     end
     return g
@@ -118,6 +196,28 @@ function ns.BuildOptions(getProfile)
       alert = {
         type = "group", name = "Alert", order = nextOrder(),
         args = {
+          presets = { type = "group", inline = true, name = "Presets", order = nextOrder(), args = {
+            minimal = action("Minimal", function() preset(getProfile(), "minimal") end),
+            healer = action("Dungeon Healer", function() preset(getProfile(), "healer") end),
+            solo = action("Solo Leveling", function() preset(getProfile(), "solo") end),
+            custom = action("Restore custom", function() preset(getProfile(), "custom") end),
+          } },
+          demo = action("Preview full experience", function()
+            if ns.CloseOptions then ns.CloseOptions() end
+            ns.Panels.Preview()
+          end),
+          reset = action("Reset positions", function()
+            local p = getProfile()
+            p.alert.point = { "CENTER", "CENTER", 0, 180 }
+            p.button.point = { "CENTER", "CENTER", 0, 110 }
+            relayout()
+            ns.DrinkButton.ApplyLayout()
+          end),
+          progress = opt("toggle", { "alert", "progress" }, "Drinking progress"),
+          readySound = opt("toggle", { "alert", "readySound" }, "Chime when ready"),
+          smart = opt("toggle", { "alert", "smart" }, "Quiet solo and repeated reminders", { width = "full" }),
+          predict = opt("toggle", { "alert", "predict" }, "Estimate pulls remaining", { width = "full" }),
+          compact = opt("toggle", { "alert", "compact" }, "Icon only"),
           enabled = opt("toggle", { "alert", "enabled" }, "Show alert when combat ends", { width = "full" }),
           minFightSeconds = opt("range", { "alert", "minFightSeconds" }, "Skip fights under (sec)",
             { min = 0, max = 30, step = 1, desc = "Fights shorter than this don't trigger an alert." }),
@@ -189,7 +289,9 @@ function ns.BuildOptions(getProfile)
               enabled = opt("toggle", { "recommend", "enabled" }, "Recommend a drink after combat", { width = "full" }),
               below = opt("range", { "recommend", "below" }, "Only when mana is below %",
                 { min = 1, max = 100, step = 1, desc = "100 = always." }),
-              seconds = opt("range", { "recommend", "seconds" }, "Button visible for (sec)", { min = 2, max = 15, step = 1 }),
+              seconds = opt("range", { "recommend", "seconds" }, "Button visible for (sec)",
+                { min = 2, max = 30, step = 1, desc = "The button hides sooner if you start drinking or enter combat." }),
+              favorite = opt("input", { "recommend", "favorite" }, "Favorite drink (name or item ID)", { width = "full" }),
               preferConjured = opt("toggle", { "recommend", "preferConjured" }, "Prefer mage water", { width = "full" }),
               useDowntime = opt("toggle", { "recommend", "useDowntime" }, "Factor in time between pulls",
                 { width = "full", desc = "Learns how long you usually get between pulls in this zone, so a long drink you won't finish counts for less." }),
@@ -200,6 +302,10 @@ function ns.BuildOptions(getProfile)
                 name = function()
                   local c = ns.ctrl and ns.ctrl()
                   local info = c and c:DowntimeInfo()
+                  if ns.localized then
+                    local gap = info and info.estimate
+                    return L("Between pulls") .. " · " .. (gap and ("~" .. math.floor(gap + 0.5) .. "s") or ((info and info.count or 0) .. "/3"))
+                  end
                   if not info or not info.estimate then
                     return string.format("Time between pulls: learning (%d of 3 pulls seen in this zone)", info and info.count or 0)
                   end
@@ -220,8 +326,9 @@ function ns.BuildOptions(getProfile)
           mage = {
             type = "group", inline = true, name = "Ask a mage for water", order = nextOrder(),
             args = {
-              enabled = opt("toggle", { "mage", "enabled" }, "Offer a button when I'm low or have no mage water",
+              enabled = opt("toggle", { "mage", "enabled" }, "Offer a button when stock is low",
                 { width = "full", desc = "Shown with the stock check when a mage is in your group. Nothing is sent until you click it." }),
+              noConjured = opt("toggle", { "mage", "noConjured" }, "Also offer if I have no mage water", { width = "full" }),
               channel = opt("select", { "mage", "channel" }, "Ask by",
                 { values = { WHISPER = "Whisper to the mage", GROUP = "Group chat" } }),
               template = opt("input", { "mage", "template" }, "Message", { width = "full" }),
@@ -231,6 +338,7 @@ function ns.BuildOptions(getProfile)
             type = "group", inline = true, name = "Stock check when entering a dungeon or raid", order = nextOrder(),
             args = {
               enabled = opt("toggle", { "stock", "enabled" }, "Enabled"),
+              vendor = opt("toggle", { "stock", "vendor" }, "Remind me at vendors", { width = "full" }),
               threshold = opt("range", { "stock", "threshold" }, "Warn below N drinks",
                 { min = 1, max = 200, step = 1, desc = "STOCK UP when you have fewer drinks than this." }),
               midRun = opt("toggle", { "stock", "midRun" }, "Also warn once if I drop below it during the run", { width = "full" }),
@@ -245,6 +353,7 @@ function ns.BuildOptions(getProfile)
             args = {
               enabled = opt("toggle", { "tally", "enabled" }, "Keep a tally of each dungeon or raid run",
                 { width = "full", desc = "Counts drinks used, time spent drinking and pulls that cut a drink short. Saved for this character only; the last 5 runs of each dungeon are kept." }),
+              expanded = opt("toggle", { "tally", "expanded" }, "Open summary when I leave", { width = "full" }),
               summary = opt("toggle", { "tally", "summary" }, "Print the tally when I leave", { width = "full" }),
               show = { type = "execute", name = "Show recent runs", order = nextOrder(),
                        desc = "Same as /drink runs. /drink runs clear forgets them.",
@@ -258,10 +367,13 @@ function ns.BuildOptions(getProfile)
 end
 
 local PREFIX = "|cff33ccffDrink|r: "
-local USAGE = "|cff33ccffDrink|r: /drink (options), /drink test <fyi, heads, low, critical, unknown, announce, report, ready, drink>, /drink stock, /drink runs, /drink pause, /drink resume, /drink lock, /drink unlock, /drink bug, /drink debug"
+local USAGE = PREFIX .. "/drink, /drink test <fyi, heads, low, critical, unknown, announce, report, ready, drink>, /drink stock, /drink runs, /drink pause, /drink resume, /drink lock, /drink unlock, /drink bug, /drink debug"
 
 -- Returns nothing; `say` prints user-facing messages.
 function ns.HandleSlash(input, say)
+  local function feedback(english, key, suffix)
+    say(PREFIX .. (ns.localized and (L(key) .. (suffix or "")) or english))
+  end
   local cmd, arg = (input or ""):lower():match("^%s*(%S*)%s*(%S*)")
   if cmd == "" then
     if ns.OpenOptions then ns.OpenOptions() end
@@ -278,37 +390,41 @@ function ns.HandleSlash(input, say)
     if not ctrl then return end
     if arg == "clear" then
       ctrl:ForgetRuns()
-      say("|cff33ccffDrink|r: saved dungeon runs forgotten.")
+      feedback("saved dungeon runs forgotten.", "History cleared")
+      return
+    end
+    if ns.Panels and ns.Panels.History and arg ~= "chat" then
+      ns.Panels.History(ctrl.store)
       return
     end
     local lines = ctrl:RunLines()
     if #lines == 0 then
-      say("|cff33ccffDrink|r: No dungeon runs recorded on this character yet.")
+      feedback("No dungeon runs recorded on this character yet.", "No runs yet")
       return
     end
-    say("|cff33ccffDrink|r: dungeon runs on this character")
+    feedback("dungeon runs on this character", "Recent runs")
     for _, line in ipairs(lines) do say(line) end
   elseif cmd == "pause" then
     local ctrl = ns.ctrl and ns.ctrl()
     if not ctrl then return end
     local result = ctrl:Pause()
     if result == "paused" then
-      say("|cff33ccffDrink|r: group messages paused until you leave this group (/drink resume).")
+      feedback("group messages paused until you leave this group (/drink resume).", "Group messages paused", " · /drink resume")
     elseif result == "solo" then
-      say("|cff33ccffDrink|r: not in a group, nothing to pause.")
+      feedback("not in a group, nothing to pause.", "Not in a group")
     else
-      say("|cff33ccffDrink|r: already paused (/drink resume).")
+      feedback("already paused (/drink resume).", "Group messages paused", " · /drink resume")
     end
   elseif cmd == "resume" then
     local ctrl = ns.ctrl and ns.ctrl()
     if not ctrl then return end
-    say(ctrl:Resume() and "|cff33ccffDrink|r: group messages back on." or "|cff33ccffDrink|r: not paused.")
+    feedback(ctrl:Resume() and "group messages back on." or "not paused.", "Group messages on")
   elseif cmd == "bug" then
     -- Error reports come from the Snag addon now (## X-Snag in Drink.toc).
     if SlashCmdList and SlashCmdList.SNAG then
-      say(PREFIX .. "Bug reports moved to Snag: type /snag.")
+      feedback("Bug reports moved to Snag: type /snag.", "Help", " · /snag")
     else
-      say(PREFIX .. "Install Snag to send bug reports.")
+      feedback("Install Snag to send bug reports.", "Install Snag")
     end
   elseif cmd == "lock" or cmd == "unlock" then
     if ns.Alert then ns.Alert.SetLocked(cmd == "lock") end
@@ -321,12 +437,14 @@ end
 -- Called from Drink.lua OnInitialize (in game only).
 function ns.SetupOptions(addon)
   local options = ns.BuildOptions(function() return addon.db.profile end)
+  if ns.TranslateOptions then ns.TranslateOptions(options) end
   options.args.profiles = LibStub("AceDBOptions-3.0"):GetOptionsTable(addon.db)
   options.args.profiles.order = 100
   LibStub("AceConfig-3.0"):RegisterOptionsTable(ADDON, options)
   local dialog = LibStub("AceConfigDialog-3.0")
   dialog:AddToBlizOptions(ADDON, "Drink")
   dialog:SetDefaultSize(ADDON, 640, 560)
+  ns.CloseOptions = function() dialog:Close(ADDON) end
   ns.OpenOptions = function() dialog:Open(ADDON) end
   ns.NotifyOptionsChanged = function() LibStub("AceConfigRegistry-3.0"):NotifyChange(ADDON) end
   local function onSlash(input)

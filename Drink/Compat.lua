@@ -507,7 +507,7 @@ function Compat.HiddenStatsMessage(drink, maxMana, regen)
   local okS, seconds = gamePercent(curves.seconds)
   local okD, count = gamePercent(curves.drinks)
   if not (okS and okD) then return false end
-  local okF, msg = pcall(string.format, "[Drink] %s x%d: ~%ds to full", drink.name, count, seconds)
+  local okF, msg = pcall(string.format, ns.localized and ("[Drink] %s ×%d · " .. ns.L("Full") .. " ~%ds") or "[Drink] %s x%d: ~%ds to full", drink.name, count, seconds)
   if not okF then return false end
   return true, msg
 end

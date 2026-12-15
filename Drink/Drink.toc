@@ -2,7 +2,7 @@
 ## Title: |cff33ccffDrink|r
 ## Notes: Drink alerts for anyone with mana: tells you when to drink after combat and announces it to your group.
 ## Author: Chris221221
-## Version: 1.4.0
+## Version: 1.5.0
 ## IconTexture: Interface\AddOns\Drink\Media\icon
 ## Category: Combat
 ## X-License: GNU GPL v3
@@ -11,10 +11,11 @@
 ## X-Wago-ID: 56nbld69
 ## X-WoWI-ID: 27335
 ## SavedVariables: DrinkDB
-## OptionalDeps: Snag
+## OptionalDeps: Snag, LibSharedMedia-3.0
 ## X-Snag: 1
 
 embeds.xml
+Locale.lua
 Logic.lua
 Drinks.lua
 Tally.lua
@@ -23,6 +24,7 @@ Compat.lua
 Controller.lua
 Alert.lua
 DrinkButton.lua
+Panels.lua
 Options.lua
 Feedback.lua
 Drink.lua

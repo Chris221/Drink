@@ -106,9 +106,14 @@ test("options: test buttons preview each tier", function()
     Preview = function(_, k) previewed[#previewed + 1] = k end,
     RunLines = function() return { "Deadmines: 9 drinks last run" } end,
   } end
+  local demo = 0
+  ns.Panels = { Preview = function() demo = demo + 1 end }
+  ns.DrinkButton = { ApplyLayout = function() end }
   for _, opt in ipairs(leaves(opts)) do
     if opt.type == "execute" then opt.func({}) end
   end
+  eq(demo, 1)
+  ns.Panels, ns.DrinkButton = nil, nil
   ns.ctrl = nil
   _G.DEFAULT_CHAT_FRAME = savedChat
   table.sort(previewed)
@@ -152,7 +157,7 @@ test("options: the run tally has its switches", function()
     end
   end
   table.sort(found)
-  eq(found, { "stock.learn", "tally.enabled", "tally.summary" })
+  eq(found, { "stock.learn", "tally.enabled", "tally.expanded", "tally.summary" })
 end)
 
 test("options: slash commands", function()

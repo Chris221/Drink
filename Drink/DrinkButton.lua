@@ -5,6 +5,7 @@
 --   * the holder is anchored to UIParent, never to the (insecure) alert frame.
 local ADDON, ns = ...
 
+local L = ns.L or function(s) return s end
 local Btn = {}
 ns.DrinkButton = Btn
 
@@ -64,7 +65,7 @@ local function create()
   placeholderLabel = holder:CreateFontString(nil, "OVERLAY")
   placeholderLabel:SetFont(STANDARD_TEXT_FONT, 11, "OUTLINE")
   placeholderLabel:SetPoint("TOP", holder, "BOTTOM", 0, -2)
-  placeholderLabel:SetText("Drink button")
+  placeholderLabel:SetText(L("Drink button"))
 
   grip = CreateFrame("Button", nil, holder)
   grip:SetSize(14, 14)
@@ -90,7 +91,25 @@ local function create()
   button:SetAttribute("useOnKeyDown", false)
   button.icon = button:CreateTexture(nil, "ARTWORK")
   button.icon:SetAllPoints()
-  button.count = button:CreateFontString(nil, "OVERLAY")
+  local border = button:CreateTexture(nil, "OVERLAY")
+  border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+  border:SetPoint("TOPLEFT", button, "TOPLEFT", -8, 8)
+  border:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 8, -8)
+  local glow = button:CreateTexture(nil, "OVERLAY")
+  glow:SetAllPoints()
+  glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+  glow:SetVertexColor(0.3, 0.75, 1, 0.65)
+  glow:SetBlendMode("ADD")
+  button.sweep = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+  button.sweep:SetAllPoints()
+  button.sweep:SetReverse(true)
+  button.sweep:SetHideCountdownNumbers(true)
+  local overlay = CreateFrame("Frame", nil, button.sweep)
+  overlay:SetAllPoints()
+  button.key = overlay:CreateFontString(nil, "OVERLAY")
+  button.key:SetFont(STANDARD_TEXT_FONT, 12, "OUTLINE")
+  button.key:SetPoint("TOPRIGHT", button, "TOPRIGHT", 2, 2)
+  button.count = overlay:CreateFontString(nil, "OVERLAY")
   button.count:SetFont(STANDARD_TEXT_FONT, 12, "OUTLINE")
   button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
   button.label = button:CreateFontString(nil, "OVERLAY")
@@ -100,6 +119,15 @@ local function create()
     if self.itemID and GameTooltip then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetItemByID(self.itemID)
+      local d = self.drink
+      if self.reason then GameTooltip:AddLine(L(self.reason), 1, 0.82, 0.3) end
+      GameTooltip:AddLine(string.format("%d %s / %ds   ·   ×%d", d.mana, L("Mana"), d.seconds, d.count), 0.5, 0.85, 1)
+      local pct, max = ns.Compat.GetManaPercent(), ns.Compat.GetMaxMana()
+      if pct and max then
+        local stats = ns.Drinks.FillStats(d, max * (100 - pct) / 100, self.regen)
+        if stats then GameTooltip:AddLine(L("Full") .. " ~" .. stats.seconds .. "s") end
+      end
+      if self.gap then GameTooltip:AddLine(L("Between pulls") .. " ~" .. math.floor(self.gap + 0.5) .. "s") end
       GameTooltip:Show()
     end
   end)
@@ -138,9 +166,13 @@ function Btn.SetLocked(locked)
 end
 
 -- Returns true if the button is now showing `drink`.
-function Btn.Show(drink)
+function Btn.Show(drink, gap, regen, reason)
   if not button or inCombat() then return false end
   pendingHide = false
+  button.drink, button.gap, button.regen, button.reason = drink, gap, regen, reason
+  local key = GetBindingKey and GetBindingKey("CLICK DrinkUseButton:LeftButton")
+  button.key:SetText(key and (GetBindingText and GetBindingText(key, "KEY_", true) or key) or "")
+  button.sweep:SetCooldown(GetTime(), profile.recommend.seconds)
   button.itemID = drink.itemID
   button:SetAttribute("item", "item:" .. drink.itemID)
   button.icon:SetTexture(drink.icon)

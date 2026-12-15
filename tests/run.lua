@@ -15,6 +15,7 @@ local FILES = {
   "test_options",
   "test_alert",
   "test_button",
+  "test_polish",
 }
 
 local tests = {}

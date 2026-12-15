@@ -1,6 +1,15 @@
 # [Drink](https://www.curseforge.com/wow/addons/drink)
 
 ## Changes
+### Changes in 1.5.0
+- Live drinking bar with a Ready marker, estimated times to Ready and full, and an optional chime. Clients with hidden mana get a simplified display.
+- Optional quieter reminders, estimated pulls remaining, icon-only alerts, per-tier fonts and sounds, LibSharedMedia support and adjustable flash intensity.
+- The drink button shows your keybind, a countdown sweep and the reason for its choice. Its default is now 10 seconds, adjustable from 2 to 30. Pick a favorite by name or item ID.
+- New presets, a local preview and a position reset under Alert. Vendor reminders and separate mage-water preferences are under Drinks.
+- `/drink runs` opens dated run history with averages and comparisons. Use `/drink runs chat` for the original text view or enable the expanded summary on exit.
+- Localized controls and gameplay feedback for German, French, Spanish, Portuguese, Italian, Russian, Korean and both Chinese scripts.
+- Expired recommendations clear between fights. Stock messages yield to active alerts and drinking progress.
+
 ### Changes in 1.4.0
 - Drink now recognizes drinks and conjured water on non-English clients (German, French, Spanish, Portuguese, Italian, Russian, Korean and Chinese), not just English. On those clients, a one-time chat note asks you to report anything it gets wrong
 - Marked as up to date for retail 12.2.0

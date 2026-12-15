@@ -26,6 +26,8 @@ The moment combat ends you get an alert scaled to your mana:
 
 Each tier's wording is yours to change in the options. It skips fights shorter than 3s and stays quiet at 100% mana or when you're dead. Optionally it waits until the whole group is out of combat, or skips battlegrounds and arenas.
 
+Under **Alert**, turn on quieter reminders to skip FYI and Heads-up while solo. In a group, repeated FYIs wait for another five percentage points of mana loss. Low and Critical still come through. **Estimate pulls remaining** uses the average net mana spent over the last three to five readable fights with a mana loss in this zone.
+
 ### Tell your group
 - **"[Drink] Drinking — 34% mana"** goes to instance, raid or party chat (picked for you) when you sit down, once per break. Never at full mana (buff food), and never again after a `/reload` mid-drink.
 - **"[Drink] Ready — 85% mana"** when you stand up at 80% or more, so the tank knows to go. Never while anyone is in combat.
@@ -44,7 +46,11 @@ What your party sees, from a dungeon run on WoW Forever (where the % stays hidde
 ### Which drink?
 Below 80% mana after a fight, a button shows the drink that refills you with the least waste: the smallest drink in your bags that covers what you're missing. It learns how long you usually get between pulls in each zone, so a long drink you won't finish counts for less. Mage water comes first (toggle). Click it to drink, or bind a key: **Game Menu → Options → Keybindings → Drink → "Use recommended drink"**.
 
-Each time you sit down, your chat shows how long it'll take to fill up, counting natural regen: `[Drink] Melon Juice: full in ~18s`.
+The button stays up for 10 seconds by default and hides early when you start drinking or enter combat. Set it to 2–30 seconds under **/drink → Drinks → Button visible for (sec)**.
+
+Hover for the reason, refill amount, estimated time to full and usual break length. **Favorite drink** takes a name or item ID and wins over mage water while available.
+
+When you sit down, the blue progress bar shows your mana and turns green at your Ready threshold. Enable **Chime when ready** for a personal cue. Time estimates start with the recommendation and natural regen, then the bar uses your observed recovery. Chat also shows an initial estimate for the recommended drink. Clients that hide mana show a simplified bar and skip pull estimates.
 
 ![The drink stats line in chat: Refreshing Spring Water x1, about 8s to full](https://raw.githubusercontent.com/Chris221/Drink/main/Images/drink-stats.png)
 
@@ -52,7 +58,8 @@ Each time you sit down, your chat shows how long it'll take to fill up, counting
 - **Stock check** on entering a dungeon or raid: `Drinks: 34 (~21 refills) - you're good` or `- STOCK UP`, with what's in your bags in chat.
 - **It learns your dungeons.** In a dungeon you've run before, it checks against the most a recent run there took you: `Drinks: 8 (~14 needed) - STOCK UP`.
 - **Low stock mid-run:** one warning if you drop below your threshold inside.
-- **Ask a mage for water:** when you're low and there's a mage in the group, an "Ask <name> for water" button appears. Nothing is sent unless you click it.
+- **Vendor reminders** show your stock and target when you open a merchant while low. Turn these off under Drinks.
+- **Ask a mage for water:** when you're low and there's a mage in the group, an "Ask <name> for water" button appears. You can also show it whenever you have no mage water. Click to send the request.
 
 ![The stock check: Drinks: 3, about 2 refills, STOCK UP, and the chat line In your bags: Refreshing Spring Water x3](https://raw.githubusercontent.com/Chris221/Drink/main/Images/stock-check.png)
 
@@ -65,7 +72,7 @@ Inside a dungeon or raid, Drink counts the drinks you use, the time you spend dr
 
 ![The run tally after leaving the Stormwind Stockade: 9 drinks, 1m 57s drinking, pulled mid-drink 3 times](https://raw.githubusercontent.com/Chris221/Drink/main/Images/run-tally.png)
 
-`/drink runs` lists your last 5 runs of each dungeon. Runs are saved per character and never leave your computer.
+`/drink runs` opens the last five recorded runs of each dungeon. The signed number compares drinks used with your previous run. You can see interruptions, average time per drinking break and remaining stock. Older records use time per drink. Under **Drinks**, enable **Open summary when I leave** for a detailed recap. Runs are saved per character and never leave your computer.
 
 ### Stays out of your way
 In bear or cat form (or on Retail specs like shadow and elemental, where mana isn't what you fight with) you only hear from Drink at Low or Critical. Mages are never offered a mage-water button.
@@ -81,6 +88,10 @@ Type **/drink** (or **/drinkalert**) for the options, also in the game's AddOns 
 
 ![The Tiers tab of the options: cutoff sliders, and per tier an Enabled box, seconds on screen, editable alert text, a Test button and a sound toggle](https://raw.githubusercontent.com/Chris221/Drink/main/Images/options-tiers.png)
 
+Under **Alert**, try **Preview full experience** for a local simulation. **Minimal** keeps Low and Critical alerts and the drink button. **Dungeon Healer** adds group messages in instances. **Solo Leveling** silences alerts and group messages. **Restore custom** restores the affected settings from before your first preset. **Reset positions** centers both elements at their default offsets.
+
+Choose **Icon only** for a smaller alert. Under **Tiers**, change each tier's font, size and sound and set the Critical flash intensity. Additional sounds and fonts appear when LibSharedMedia-3.0 and media packs are loaded.
+
 Opening the game's **Edit Mode** unlocks the alert and the drink button so you can place them with the rest of your UI.
 
 | Command | |
@@ -90,7 +101,7 @@ Opening the game's **Edit Mode** unlocks the alert and the drink button so you c
 | `/drink test announce` / `report` / `ready` | print a chat message to yourself (never sent) |
 | `/drink test drink` | show the drink button for your current mana |
 | `/drink stock` | run the stock check now |
-| `/drink runs` | list your recent dungeon runs (`/drink runs clear` forgets them) |
+| `/drink runs` | open run history (`/drink runs chat` prints it, `/drink runs clear` forgets completed runs) |
 | `/drink pause` / `/drink resume` | stop or restart group messages for the group you're in (resumes by itself when you leave it) |
 | `/drink unlock` / `/drink lock` | move the alert and the drink button; drag the button's corner to resize it |
 | `/drink debug` | log mana readability and game restrictions to chat |
@@ -104,6 +115,15 @@ Drink not recognized? Add it under **Options → Drinks → Manual drink values*
 Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
 
 ## Changes
+### Changes in 1.5.0
+- Live drinking bar with a Ready marker, estimated times to Ready and full, and an optional chime. Clients with hidden mana get a simplified display.
+- Optional quieter reminders, estimated pulls remaining, icon-only alerts, per-tier fonts and sounds, LibSharedMedia support and adjustable flash intensity.
+- The drink button shows your keybind, a countdown sweep and the reason for its choice. Its default is now 10 seconds, adjustable from 2 to 30. Pick a favorite by name or item ID.
+- New presets, a local preview and a position reset under Alert. Vendor reminders and separate mage-water preferences are under Drinks.
+- `/drink runs` opens dated run history with averages and comparisons. Use `/drink runs chat` for the original text view or enable the expanded summary on exit.
+- Localized controls and gameplay feedback for German, French, Spanish, Portuguese, Italian, Russian, Korean and both Chinese scripts.
+- Expired recommendations clear between fights. Stock messages yield to active alerts and drinking progress.
+
 ### Changes in 1.4.0
 - Drink now recognizes drinks and conjured water on non-English clients (German, French, Spanish, Portuguese, Italian, Russian, Korean and Chinese), not just English. On those clients, a one-time chat note asks you to report anything it gets wrong
 - Marked as up to date for retail 12.2.0

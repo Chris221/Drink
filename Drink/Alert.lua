@@ -1,6 +1,7 @@
 -- On-screen "time to drink" alert: one movable text frame plus a full-screen red edge flash.
 local ADDON, ns = ...
 
+local L = ns.L or function(s) return s end
 local Alert = {}
 ns.Alert = Alert
 
@@ -30,7 +31,30 @@ local HIDDEN_TIERS = { "fyi", "heads", "low", "critical" }
 -- Alert text per tier (profile.tiers[tier].text): "%m" is the mana %, like the chat templates.
 local FALLBACK_TEXT = "DRINK!  %m% mana"
 
+local function font(fs, tier)
+  local cfg = profile.tiers[tier]
+  local path = cfg and ns.Media and ns.Media("font", cfg.font)
+  if not path or not fs:SetFont(path, cfg.size, "THICKOUTLINE") then
+    fs:SetFont(STANDARD_TEXT_FONT, cfg and cfg.size or STYLE[tier].size, "THICKOUTLINE")
+  end
+end
+
+local function play(tier)
+  local cfg = profile.tiers[tier]
+  if cfg and cfg.sound == false then return end
+  local path = cfg and ns.Media and ns.Media("sound", cfg.cue)
+  if path and PlaySoundFile(path, "Master") then return end
+  local fallback = STYLE[cfg and cfg.cue] or STYLE[tier]
+  if fallback.play then fallback.play() end
+end
+
 local function tierText(tier)
+  if profile.alert.compact then
+    local style = STYLE[tier]
+    local size = profile.tiers[tier] and profile.tiers[tier].size or 24
+    return string.format("|TInterface\\AddOns\\Drink\\Media\\icon:%d:%d:0:0:64:64:0:64:0:64:%d:%d:%d|t",
+      size, size, math.floor(style.r * 255), math.floor(style.g * 255), math.floor(style.b * 255))
+  end
   local cfg = profile.tiers[tier]
   local t = cfg and cfg.text
   if type(t) == "string" and t:find("%S") then return t end
@@ -80,13 +104,13 @@ local function onUpdate(self, elapsed)
     -- Each tier text's own alpha is the game's secret 0/1; fade and pulse go on the parents.
     layer:SetAlpha(fade)
     critHolder:SetAlpha(pulse)
-    if flash:IsShown() then flash:SetAlpha(fade * 0.8) end
+    if flash:IsShown() then flash:SetAlpha(fade * profile.alert.intensity) end
     return
   end
   local alpha = self.pulse and pulse or 1
   alpha = alpha * fade
   text:SetAlpha(alpha)
-  if flash:IsShown() then flash:SetAlpha(alpha * 0.8) end
+  if flash:IsShown() then flash:SetAlpha(alpha * profile.alert.intensity) end
 end
 
 local function create()
@@ -120,7 +144,7 @@ local function create()
     local style = STYLE[tier]
     local fs = (tier == "critical" and critHolder or layer):CreateFontString(nil, "OVERLAY")
     fs:SetPoint("CENTER")
-    fs:SetFont(STANDARD_TEXT_FONT, style.size, "THICKOUTLINE")
+    font(fs, tier)
     fs:SetTextColor(style.r, style.g, style.b)
     layer.texts[tier] = fs
   end
@@ -170,7 +194,7 @@ function Alert.Init(p)
   Alert.SetLocked(profile.alert.locked)
 end
 
-function Alert.Show(tier, pct)
+function Alert.Show(tier, pct, pulls)
   if not frame then return end
   local style = STYLE[tier] or STYLE.unknown
   local cfg = profile.tiers[tier]
@@ -178,16 +202,18 @@ function Alert.Show(tier, pct)
   frame.hiddenMode = false
   layer:Hide()
   flash.tex:SetAlpha(1)
-  text:SetFont(STANDARD_TEXT_FONT, style.size, "THICKOUTLINE")
+  font(text, tier)
   text:SetTextColor(style.r, style.g, style.b)
   local t = tierText(tier)
   if pct then
-    text:SetText(withPercent(t, pct))
+    local hint = pulls and not profile.alert.compact and (" · ~" .. pulls .. " " .. L(pulls == 1 and "pull" or "pulls")) or ""
+    text:SetText(withPercent(t, pct) .. hint)
   else
-    text:SetText(withoutPercent(t) .. "  (mana unknown)")
+    text:SetText(withoutPercent(t) .. "  (" .. L("mana unknown") .. ")")
   end
   text:SetAlpha(1)
 
+  frame.priority = true
   frame.t = 0
   frame.duration = cfg and cfg.duration or UNKNOWN_DURATION
   frame.pulse = style.pulse
@@ -195,37 +221,39 @@ function Alert.Show(tier, pct)
   frame:Show()
 
   if tier == "critical" and cfg and cfg.flash then
-    flash:SetAlpha(0.8)
+    flash:SetAlpha(profile.alert.intensity)
     flash:Show()
   else
     flash:Hide()
   end
-  if style.play and not (cfg and cfg.sound == false) then style.play() end
+  play(tier)
 end
 
 -- The group pulled while I'm sitting.
 function Alert.ShowPull()
+  if ns.Panels then ns.Panels.Stop() end
   if not frame then return end
-  local style, crit = STYLE.critical, profile.tiers.critical
+  local style = STYLE.critical
   frame.bg:Hide()
   frame.hiddenMode = false
   layer:Hide()
-  text:SetFont(STANDARD_TEXT_FONT, style.size, "THICKOUTLINE")
+  font(text, "critical")
   text:SetTextColor(style.r, style.g, style.b)
-  text:SetText("PULL - stand up!")
+  text:SetText(L("PULL - stand up!"))
   text:SetAlpha(1)
+  frame.priority = true
   frame.t = 0
   frame.duration = PULL_DURATION
   frame.pulse = true
   frame:SetScript("OnUpdate", onUpdate)
   frame:Show()
   flash:Hide()
-  if crit.sound ~= false then style.play() end
+  play("critical")
 end
 
 function Alert.ShowMage(name)
   if not mage then return end
-  mage.label:SetText("Ask " .. name .. " for water")
+  mage.label:SetText(string.format(L("Ask %s for water"), name))
   mage:Show()
 end
 
@@ -236,7 +264,10 @@ end
 -- Stock check line: green when you're good, orange when you should restock. Silent, no flash.
 local STOCK_DURATION = 6
 function Alert.ShowStock(summary)
-  if not frame then return end
+  if not frame or (frame:IsShown() and frame.priority) then return end
+  if ns.Panels and ns.Panels.Busy() then return end
+  local ctrl = ns.ctrl and ns.ctrl()
+  if ctrl and (ctrl.drinking or ctrl.env.inCombatNow()) then return end
   frame.bg:Hide()
   frame.hiddenMode = false
   layer:Hide()
@@ -244,24 +275,25 @@ function Alert.ShowStock(summary)
   -- summary.need: set in a dungeon I've run before (what it's likely to take from here).
   local detail
   if summary.need then
-    detail = string.format(" (~%d needed)", summary.need)
+    detail = string.format(" (~%d %s)", summary.need, L("needed"))
   elseif summary.total == 0 then
     detail = ""
   elseif summary.refills < 1 then
-    detail = " (<1 refill)"
+    detail = " (<1 " .. (ns.localized and L("refills") or "refill") .. ")"
   elseif summary.refills == 1 then
-    detail = " (~1 refill)"
+    detail = " (~1 " .. (ns.localized and L("refills") or "refill") .. ")"
   else
-    detail = string.format(" (~%d refills)", summary.refills)
+    detail = string.format(" (~%d %s)", summary.refills, L("refills"))
   end
   if summary.low then
     text:SetTextColor(1.0, 0.6, 0.1)
-    text:SetText(string.format("Drinks: %d%s - STOCK UP", summary.total, detail))
+    text:SetText(string.format("%s: %d%s - %s", L("Drinks"), summary.total, detail, L("STOCK UP")))
   else
     text:SetTextColor(0.4, 1.0, 0.4)
-    text:SetText(string.format("Drinks: %d%s - you're good", summary.total, detail))
+    text:SetText(string.format("%s: %d%s - %s", L("Drinks"), summary.total, detail, L("you're good")))
   end
   text:SetAlpha(1)
+  frame.priority = false
   frame.t = 0
   frame.duration = STOCK_DURATION
   frame.pulse = false
@@ -280,6 +312,7 @@ function Alert.ShowHidden(view, sound)
   text:SetText("")
   for _, tier in ipairs(HIDDEN_TIERS) do
     local fs = layer.texts[tier]
+    font(fs, tier)
     local t = tierText(tier)
     local fmt, n = secretFormat(t)
     if n == 0 then
@@ -292,6 +325,7 @@ function Alert.ShowHidden(view, sound)
   layer:SetAlpha(1)
   layer:Show()
 
+  frame.priority = true
   frame.t = 0
   frame.duration = HIDDEN_DURATION
   frame.hiddenMode = true
@@ -301,12 +335,12 @@ function Alert.ShowHidden(view, sound)
   local crit = profile.tiers.critical
   if crit.enabled and crit.flash and view.has.critical then
     if not pcall(flash.tex.SetAlpha, flash.tex, view.alpha.critical) then flash.tex:SetAlpha(0) end
-    flash:SetAlpha(0.8)
+    flash:SetAlpha(profile.alert.intensity)
     flash:Show()
   else
     flash:Hide()
   end
-  if sound and crit.enabled and crit.sound ~= false then STYLE.critical.play() end
+  if sound and crit.enabled then play("critical") end
 end
 
 function Alert.Hide()
@@ -322,6 +356,7 @@ function Alert.Hide()
 end
 
 function Alert.SetLocked(locked)
+  if frame then frame.priority = false end
   profile.alert.locked = locked
   if ns.DrinkButton and ns.DrinkButton.SetLocked then ns.DrinkButton.SetLocked(locked) end
   if not frame then return end
@@ -339,7 +374,11 @@ function Alert.SetLocked(locked)
     text:SetFont(STANDARD_TEXT_FONT, 24, "THICKOUTLINE")
     text:SetTextColor(1, 1, 1)
     text:SetAlpha(1)
-    text:SetText(editUnlocked and "Drink alert  -  drag me" or "Drag me  -  /drink lock when done")
+    if ns.localized then
+      text:SetText(L("Drag me") .. (editUnlocked and "" or " · /drink lock"))
+    else
+      text:SetText(editUnlocked and "Drink alert  -  drag me" or "Drag me  -  /drink lock when done")
+    end
     frame:Show()
   end
 end
