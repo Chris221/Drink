@@ -1,6 +1,7 @@
 -- Ace3 glue: wires game events and the real env into the Controller.
 local ADDON, ns = ...
 local Compat = ns.Compat
+local L = ns.L or function(s) return s end
 
 local Drink = LibStub("AceAddon-3.0"):NewAddon(ADDON, "AceConsole-3.0", "AceEvent-3.0")
 ns.addon = Drink
@@ -12,7 +13,7 @@ function ns.ctrl() return ctrl end
 -- Key Bindings menu entry (see Bindings.xml): clicks the secure drink button, which keeps
 -- the last recommended drink even after it has faded.
 _G.BINDING_HEADER_DRINK = "Drink"
-_G["BINDING_NAME_CLICK DrinkUseButton:LeftButton"] = "Use recommended drink"
+_G["BINDING_NAME_CLICK DrinkUseButton:LeftButton"] = L("Use recommended drink")
 
 -- /drink debug: log when mana is readable and which addon restrictions are active (session only).
 local debugOn = false
@@ -71,11 +72,19 @@ local function buildEnv()
     chatLocked = Compat.ChatLocked,
     sendChat = Compat.SendChat,
     print = function(msg) DEFAULT_CHAT_FRAME:AddMessage(msg) end,
-    showAlert = function(tier, pct) if ns.Alert then ns.Alert.Show(tier, pct) end end,
-    hideAlert = function() if ns.Alert then ns.Alert.Hide() end end,
+    showAlert = function(tier, pct, pulls) if ns.Alert then ns.Alert.Show(tier, pct, pulls) end end,
+    progress = function(rec, regen) ns.Panels.Start(rec, regen) end,
+    stopProgress = function() ns.Panels.Stop() end,
+    history = function(store, dungeon) ns.Panels.History(store, dungeon) end,
+    hideAlert = function()
+      if ns.Panels then ns.Panels.Stop() end
+      if ns.Alert then ns.Alert.Hide() end
+    end,
     getUsableDrinks = function() return Compat.ScanDrinks and Compat.ScanDrinks(overrideSet) or {} end,
     getMaxMana = function() return Compat.GetMaxMana and Compat.GetMaxMana() or nil end,
-    showDrinkButton = function(drink) return ns.DrinkButton and ns.DrinkButton.Show(drink) or false end,
+    showDrinkButton = function(drink, gap, regen, reason)
+      return ns.DrinkButton and ns.DrinkButton.Show(drink, gap, regen, reason) or false
+    end,
     hideDrinkButton = function() if ns.DrinkButton then ns.DrinkButton.Hide() end end,
     showStock = function(summary) if ns.Alert and ns.Alert.ShowStock then ns.Alert.ShowStock(summary) end end,
     getManaRegen = function() return Compat.GetManaRegen and Compat.GetManaRegen() or nil end,
@@ -95,6 +104,7 @@ end
 
 -- (Re)build everything that depends on the active profile.
 function Drink:Rebuild()
+  if ns.Panels then ns.Panels.Stop() end
   ns.RefreshAuraNames()
   ns.RefreshOverrides()
   if ctrl then
@@ -117,6 +127,7 @@ function Drink:OnInitialize()
 end
 
 function Drink:OnEnable()
+  self:RegisterEvent("MERCHANT_SHOW")
   self:RegisterEvent("PLAYER_REGEN_DISABLED")
   self:RegisterEvent("PLAYER_REGEN_ENABLED")
   self:RegisterEvent("UNIT_AURA")
@@ -135,6 +146,10 @@ end
 
 function Drink:ADDON_RESTRICTION_STATE_CHANGED(_, rtype, state)
   debugLog("restriction " .. tostring(rtype) .. " -> " .. tostring(state))
+end
+
+function Drink:MERCHANT_SHOW()
+  ctrl:Vendor()
 end
 
 function Drink:PLAYER_REGEN_DISABLED()
@@ -172,6 +187,7 @@ local function feedbackNote()
 end
 
 function Drink:PLAYER_ENTERING_WORLD(_, isInitialLogin, isReloadingUi)
+  if ns.Panels then ns.Panels.Stop() end
   ctrl:SyncDrinking()
   if isInitialLogin then
     groupSettled = false

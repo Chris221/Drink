@@ -8,6 +8,7 @@ local function stubObject(kind, name, parent, template, registry)
     IsShown = function(self) return self.shown end,
     SetScript = function(self, k, f) self.scripts[k] = f end,
     HookScript = function(self, k, f) self.hooks[k] = f end,
+    SetCooldown = function(self, start, duration) self.timer = { start, duration } end,
     SetAttribute = function(self, k, v) self.attrs[k] = v end,
     GetAttribute = function(self, k) return self.attrs[k] end,
     SetPoint = function(self, ...) self.point = { ... } end,
@@ -20,7 +21,7 @@ local function stubObject(kind, name, parent, template, registry)
     CreateTexture = function(self) return stubObject("Texture", nil, self, nil, registry) end,
     CreateFontString = function(self) return stubObject("FontString", nil, self, nil, registry) end,
   }
-  local NOOP = { "SetMovable", "SetResizable", "SetResizeBounds", "SetClampedToScreen", "RegisterForDrag",
+  local NOOP = { "SetBlendMode", "SetHideCountdownNumbers", "SetReverse", "SetMovable", "SetResizable", "SetResizeBounds", "SetClampedToScreen", "RegisterForDrag",
     "RegisterForClicks", "StartMoving", "StartSizing", "StopMovingOrSizing", "ClearAllPoints", "SetAllPoints",
     "SetUserPlaced", "SetFrameStrata", "SetColorTexture", "SetTextColor", "SetFont", "SetAlpha", "SetVertexColor" }
   for _, m in ipairs(NOOP) do methods[m] = methods[m] or function() end end
@@ -34,12 +35,14 @@ local function stubObject(kind, name, parent, template, registry)
   return obj
 end
 
-local G = { "CreateFrame", "UIParent", "RegisterStateDriver", "InCombatLockdown", "GameTooltip", "STANDARD_TEXT_FONT" }
+local G = { "GetBindingKey", "GetTime", "CreateFrame", "UIParent", "RegisterStateDriver", "InCombatLockdown", "GameTooltip", "STANDARD_TEXT_FONT" }
 
 local function with_button(fn)
   local saved = {}
   for _, n in ipairs(G) do saved[n] = _G[n] end
   local reg, drivers, combat = {}, {}, { on = false }
+  _G.GetTime = function() return 1 end
+  _G.GetBindingKey = function(id) if id == "CLICK DrinkUseButton:LeftButton" then return "F8" end end
   _G.UIParent = stubObject("Frame", "UIParent", nil, nil, reg)
   _G.CreateFrame = function(kind, name, parent, template) return stubObject(kind, name, parent, template, reg) end
   _G.RegisterStateDriver = function(f, state, cond) drivers[#drivers + 1] = { f, state, cond } end
@@ -81,6 +84,8 @@ test("button: show sets the item and shows; click hides", function()
     local button = reg.DrinkUseButton
     eq(B.Show(DRINK), true)
     eq(button.attrs.item, "item:8079")
+    eq(button.key.text, "F8")
+    eq(button.sweep.timer, { 1, 10 })
     eq(button.shown, true)
     button.hooks.PostClick(button)
     eq(button.shown, false)

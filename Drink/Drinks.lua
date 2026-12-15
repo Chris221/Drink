@@ -207,6 +207,12 @@ function Drinks.Pick(drinks, deficit, opts)
   opts = opts or {}
   if not deficit or deficit <= 0 or not drinks or #drinks == 0 then return nil end
 
+  local favorite = (opts.favorite or ""):match("^%s*(.-)%s*$"):lower()
+  if favorite ~= "" then
+    for _, d in ipairs(drinks) do
+      if tostring(d.itemID) == favorite or d.name:lower() == favorite then return d, "Favorite" end
+    end
+  end
   local pool = drinks
   if opts.preferConjured then
     local conj = {}
@@ -222,7 +228,9 @@ function Drinks.Pick(drinks, deficit, opts)
     end
     if not bestAny or better(c, bestAny, false) then bestAny = c end
   end
-  return (bestCover or bestAny).d
+  local reason = bestCover and "Smallest full refill" or "Best available recovery"
+  if pool ~= drinks then reason = "Prefer mage water" end
+  return (bestCover or bestAny).d, reason
 end
 
 -- Downtime tracker ----------------------------------------------------------

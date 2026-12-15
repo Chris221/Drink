@@ -2,6 +2,7 @@
 -- (tests/fake_env.lua is a full stub of that contract).
 local ADDON, ns = ...
 local Logic = ns.Logic
+local L = ns.L or function(s) return s end
 
 local Controller = {}
 Controller.__index = Controller
@@ -15,6 +16,7 @@ local MANA_POLL, MANA_WAIT = 0.25, 2
 local STOCK_DELAY = 3     -- seconds after a loading screen, so bag item data has settled
 local MAGE_SECONDS = 10   -- how long the "ask a mage" button stays up
 local MIDRUN_LINE_DELAY = 5 -- let the drink alert have its time before the stock line replaces it
+local REFILL_GRACE = 5   -- keep the estimate briefly for back-to-back drinks
 local READY_GRACE = 2     -- the drink buff ending isn't standing up: wait for a 2nd drink or a pull
 
 -- store: this character's saved table (dungeon run tally, see Tally.lua).
@@ -31,6 +33,7 @@ function Controller.New(profile, env, store)
     lastPost = nil,
     announcedAt = nil,
     downtime = ns.Drinks.NewDowntime(),
+    costs = {},
     buttonToken = 0,      -- bumps on every button show; a hide timer only acts on its own show
     -- A "break" is the time between two fights: one Drinking and one Ready post per break.
     announcedThisBreak = false,
@@ -53,6 +56,7 @@ end
 -- Swap profiles (AceDB profile change) without losing drinking / dedup / pending-timer state.
 function Controller:SetProfile(profile)
   self.p = profile
+  self.lastRec, self.lastRegen, self.lastFYI = nil, nil, nil
 end
 
 -- Record the current drinking state without announcing (PLAYER_ENTERING_WORLD).
@@ -68,6 +72,8 @@ end
 function Controller:OnCombatStart()
   self.gen = self.gen + 1
   self.combatStart = self.env.now()
+  self.lastRec, self.lastRegen = nil, nil
+  self.startMana = self.p.alert.predict and self.env.getManaPct() or nil
   if self.drinking and self.drinkStartedAt then self:CountPull() end -- still seated when it reached me
   self:StopDrinkClock()
   self.drinking = false   -- entering combat removes the drink buff; aura scans pause in combat
@@ -95,6 +101,15 @@ function Controller:OnCombatEnd()
   -- Unknown start (e.g. loaded mid-fight) counts as a long fight.
   local duration = self.combatStart and (now - self.combatStart) or math.huge
   self.combatStart = nil
+  -- Sample immediately, before waiting for party members or regenerating between pulls.
+  if self.startMana and duration >= self.p.alert.minFightSeconds and not env.isDead() and env.manaIsActive() then
+    local pct = env.getManaPct()
+    if pct and pct < self.startMana then
+      table.insert(self.costs, self.startMana - pct)
+      if #self.costs > 5 then table.remove(self.costs, 1) end
+    end
+  end
+  self.startMana = nil
 
   if self.p.alert.waitForGroup and inGroup(env.groupState()) then
     local started = now
@@ -140,6 +155,8 @@ function Controller:Evaluate(duration, endedAt)
   local confirmedLow = hidden and env.lowManaConfirmed()
 
   local a = p.alert
+  if pct and (pct < p.cutoffs.fyi or pct == 100) then self.lastFYI = nil end
+  local quiet = a.smart and not inGroup(env.groupState())
   -- Fighting on another resource (bear or cat form, shadow, elemental...): mana isn't what
   -- I'm spending, so only speak up when it is actually low.
   local lowOnly = a.lowOnlyOffResource and not env.manaIsActive()
@@ -160,12 +177,23 @@ function Controller:Evaluate(duration, endedAt)
     and not (a.onlyInGroup and not inGroup(env.groupState()))
     and not (a.skipInPvP and (self.instanceType == "pvp" or self.instanceType == "arena")) then
     if hidden then
-      env.showAlertHidden(confirmedLow, lowOnly)
+      env.showAlertHidden(confirmedLow, lowOnly or quiet)
     else
       local tier = Logic.GetTier(pct, p.cutoffs)
       local t = p.tiers[tier]
       if tier == "unknown" or (t and t.enabled) then
-        env.showAlert(tier, pct)
+        local minor = tier == "fyi" or tier == "heads"
+        local repeatFYI = tier == "fyi" and self.lastFYI and pct > self.lastFYI - 5
+        if not (a.smart and ((minor and quiet) or repeatFYI)) then
+          if tier == "fyi" then self.lastFYI = pct end
+          local pulls
+          if a.predict and pct and #self.costs >= 3 then
+            local total = 0
+            for _, cost in ipairs(self.costs) do total = total + cost end
+            pulls = math.floor(pct * #self.costs / total)
+          end
+          env.showAlert(tier, pct, pulls)
+        end
       end
     end
   end
@@ -204,7 +232,7 @@ function Controller:MidRunStock()
   self.stockWasLow = summary.low
   if not summary.low or wasLow then return end
   local detail = summary.breakdown ~= "" and (" (" .. summary.breakdown .. ")") or ""
-  env.print("[Drink] STOCK UP: " .. summary.total .. " drinks left" .. detail)
+  env.print("[Drink] " .. L("STOCK UP") .. ": " .. summary.total .. (ns.localized and (" " .. L("Remaining")) or " drinks left") .. detail)
   local gen = self.gen
   env.after(MIDRUN_LINE_DELAY, function()
     -- Not while I'm sitting: a PULL warning matters more than the stock line (chat has it).
@@ -227,6 +255,7 @@ function Controller:Recommend()
     return nil
   end
   return ns.Drinks.Pick(env.getUsableDrinks(), deficit, {
+    favorite = rc.favorite,
     preferConjured = rc.preferConjured,
     downtime = rc.useDowntime and self.downtime:Estimate() or nil,
   })
@@ -235,13 +264,21 @@ end
 -- Shows the button for the configured seconds; returns the drink or nil.
 function Controller:ShowRecommendation()
   local env = self.env
-  local rec = self:Recommend()
-  if rec then self.lastRec, self.lastRegen = rec, env.getManaRegen() end
-  if not rec or not env.showDrinkButton(rec) then return nil end
+  local rec, reason = self:Recommend()
+  self.lastRec, self.lastRegen = nil, nil
+  if not rec then
+    env.hideDrinkButton()
+    return nil
+  end
+  local regen = env.getManaRegen()
+  if not env.showDrinkButton(rec, self.downtime:Estimate(), regen, reason) then return nil end
+  self.lastRec, self.lastRegen = rec, regen
   self.buttonToken = self.buttonToken + 1
   local token, gen = self.buttonToken, self.gen
   env.after(self.p.recommend.seconds, function()
-    if token == self.buttonToken and gen == self.gen then env.hideDrinkButton() end
+    if token ~= self.buttonToken or gen ~= self.gen then return end
+    env.hideDrinkButton()
+    if not self.drinking then self.lastRec, self.lastRegen = nil, nil end
   end)
   return rec
 end
@@ -252,6 +289,8 @@ end
 
 function Controller:OnZoneChanged()
   self.downtime:Reset()
+  self.costs, self.startMana, self.lastFYI = {}, nil, nil
+  self.lastRec, self.lastRegen = nil, nil
 end
 
 -- Stock check ---------------------------------------------------------------
@@ -265,13 +304,30 @@ function Controller:OnEnteringWorld(isReload, instanceType, instanceName)
   self:OnZoneChanged()
   if self.p.stock.enabled and (instanceType == "party" or instanceType == "raid") then
     -- Skip while dead/ghost (corpse run): items may read as unusable and falsely say STOCK UP.
+    local token = self.worldToken
     self.env.after(STOCK_DELAY, function()
+      if self.worldToken ~= token or not self.p.stock.enabled then return end
       local env = self.env
       if env.isDead() then return end
       -- Not fighting on mana (bear or cat form, shadow...): don't nag about drinks.
       if self.p.alert.lowOnlyOffResource and not env.manaIsActive() then return end
       self:StockCheck()
     end)
+  end
+end
+
+function Controller:Vendor()
+  local env, stock = self.env, self.p.stock
+  if not stock.enabled or not stock.vendor or env.inCombatNow() or not env.hasMana() then return end
+  if self.p.alert.lowOnlyOffResource and not env.manaIsActive() then return end
+  local max = env.getMaxMana()
+  if not max then return end
+  local need = self:StockNeed()
+  local summary = ns.Drinks.StockSummary(env.getUsableDrinks(), max, need)
+  if summary.low then
+    summary.need = need
+    env.showStock(summary)
+    env.print("[Drink] " .. L("STOCK UP") .. " · " .. summary.total .. "/" .. need)
   end
 end
 
@@ -286,11 +342,12 @@ function Controller:StockCheck()
   self.stockWasLow = summary.low
   env.showStock(summary)
   if summary.breakdown ~= "" then
-    env.print("[Drink] In your bags: " .. summary.breakdown)
+    env.print("[Drink] " .. L("In your bags") .. ": " .. summary.breakdown)
   else
-    env.print("[Drink] No drinks in your bags.")
+    env.print("[Drink] " .. L("No drinks in your bags."))
   end
   if usual then env.print("[Drink] " .. ns.Tally.UsualLine(self.store.run.name, usual)) end
+  if self.mageName then self:HideMage() end
   self:OfferMage(summary, drinks)
 end
 
@@ -333,6 +390,11 @@ function Controller:TrackRun(wasInside, name)
   env.after(STOCK_DELAY, function() -- dead-or-ghost has settled by now
     if token ~= self.worldToken or env.isDead() then return end
     local done, dungeon = ns.Tally.Close(store)
+    if done and wasInside then
+      local max = env.getMaxMana()
+      if max then done.remaining = ns.Drinks.StockSummary(env.getUsableDrinks(), max, 0).total end
+      if self.p.tally.expanded and env.history and not env.inCombatNow() then env.history(store, dungeon) end
+    end
     if done and wasInside and self.p.tally.summary then
       env.print("[Drink] " .. ns.Tally.RunLine(dungeon, done))
     end
@@ -342,6 +404,7 @@ end
 function Controller:CountDrink()
   local run = self:Run()
   if not run then return end
+  if not self.drinkStartedAt then run.breaks = (run.breaks or run.drinks) + 1 end
   run.drinks = run.drinks + 1
   run.seen = self.env.wallTime()
 end
@@ -383,7 +446,7 @@ end
 function Controller:OnGroupChanged()
   if self.store.paused and not inGroup(self.env.groupState()) then
     self.store.paused = nil
-    self.env.print("|cff33ccffDrink|r: group messages back on (left the group).")
+    self.env.print("|cff33ccffDrink|r: " .. (ns.localized and L("Group messages on") or "group messages back on (left the group)."))
   end
 end
 
@@ -399,7 +462,7 @@ function Controller:OfferMage(summary, drinks)
   for _, d in ipairs(drinks) do
     if d.conjured then hasConjured = true end
   end
-  if not summary.low and hasConjured then return end
+  if not summary.low and (hasConjured or not self.p.mage.noConjured) then return end
   self.mageName = name
   self.mageToken = self.mageToken + 1
   local token = self.mageToken
@@ -422,7 +485,7 @@ function Controller:RequestWater()
   local msg = string.gsub(m.template, "|", "||")
   local channel = m.channel == "GROUP" and Logic.PickChannel("AUTO", env.groupState()) or nil
   if env.chatLocked() then
-    env.print("[Drink] (chat locked) " .. msg)
+    env.print("[Drink] (" .. L("chat locked") .. ") " .. msg)
   elseif channel then
     env.sendChat(self:Outgoing(msg), channel)
   else
@@ -444,7 +507,9 @@ function Controller:PrintDrinkStats(pct, hidden)
   if pct then
     local st = ns.Drinks.FillStats(rec, max * (100 - pct) / 100, regen)
     if not st then return end
-    if st.drinks <= 1 then
+    if ns.localized then
+      env.print("[Drink] " .. rec.name .. " ×" .. st.drinks .. " · " .. L("Full") .. " ~" .. st.seconds .. "s")
+    elseif st.drinks <= 1 then
       env.print("[Drink] " .. rec.name .. ": full in ~" .. st.seconds .. "s")
     else
       env.print("[Drink] " .. rec.name .. ": " .. st.drinks .. " drinks to fill (~" .. st.seconds .. "s)")
@@ -510,6 +575,7 @@ function Controller:OnAuraChanged()
   if drinking and not self.drinking then
     self.drinking = true
     self.drinkEnds = ends
+    self.lastFYI = nil
     self.drinkToken = self.drinkToken + 1
     env.hideAlert()
     env.hideDrinkButton() -- drank from the action bar (or the button): the button's job is done
@@ -535,6 +601,9 @@ function Controller:OnAuraChanged()
       end
     end
     self:WatchForPull() -- before the stats, so nothing there can stop the watcher
+    if pct ~= 100 and self.p.alert.progress and env.progress then
+      env.progress(self.lastRec, self.lastRegen)
+    end
     self:PrintDrinkStats(pct, hidden)
   elseif drinking then
     -- Still drinking, but the buff now runs out later: another drink went down.
@@ -546,10 +615,19 @@ function Controller:OnAuraChanged()
     local was = self.drinking
     self.drinking = false
     if was then
+      if env.stopProgress then env.stopProgress() end
+      local token, gen = self.drinkToken, self.gen
+      local buttonToken = self.buttonToken
+      if self.lastRec then
+        env.after(REFILL_GRACE, function()
+          if token == self.drinkToken and buttonToken == self.buttonToken then
+            self.lastRec, self.lastRegen = nil, nil
+          end
+        end)
+      end
       self:StopDrinkClock()
       -- The buff ending isn't standing up (a drink can run out while seated): wait a moment;
       -- a second drink or a pull cancels it.
-      local token, gen = self.drinkToken, self.gen
       env.after(READY_GRACE, function()
         if token == self.drinkToken and gen == self.gen and not self.drinking then self:MaybeReady() end
       end)
@@ -596,9 +674,9 @@ function Controller:Post(msg, mode, soloLocal, held)
   if self.lastPost and now - self.lastPost < self.p.dedupSeconds then return false, held end
   self.lastPost = now
   if not channel then
-    env.print("[Drink] " .. (held and ("(" .. held .. ") ") or "") .. msg)
+    env.print("[Drink] " .. (held and ("(" .. L(held) .. ") ") or "") .. msg)
   elseif env.chatLocked() then
-    env.print("[Drink] (chat locked) " .. msg)
+    env.print("[Drink] (" .. L("chat locked") .. ") " .. msg)
   else
     env.sendChat(self:Outgoing(msg), channel)
   end
@@ -619,13 +697,13 @@ function Controller:PostHidden(template, mode, soloLocal, fallback, echoLocal, h
   if channel then
     local msg = Logic.WithoutNumber(template, fallback or "Drinking")
     if env.chatLocked() then
-      env.print("[Drink] (chat locked) " .. msg)
+      env.print("[Drink] (" .. L("chat locked") .. ") " .. msg)
     else
       env.sendChat(self:Outgoing(msg), channel)
     end
   end
   if echoLocal or not channel then
-    env.printHidden(held and ("(" .. held .. ") " .. template) or template)
+    env.printHidden(held and ("(" .. L(held) .. ") " .. template) or template)
   end
   return true, held
 end
@@ -634,11 +712,11 @@ function Controller:Preview(kind)
   local env = self.env
   if kind == "announce" or kind == "report" or kind == "ready" then
     local pct = env.getManaPct() or (kind == "ready" and 90 or 42)
-    env.print("[Drink] would send: " .. self:Outgoing(Logic.FormatMessage(self.p[kind].template, pct)))
+    env.print("[Drink] " .. (ns.localized and L("Test") or "would send") .. ": " .. self:Outgoing(Logic.FormatMessage(self.p[kind].template, pct)))
     return true
   end
   if kind == "drink" then
-    if not self:ShowRecommendation() then env.print("[Drink] No usable drink to recommend.") end
+    if not self:ShowRecommendation() then env.print("[Drink] " .. L("No usable drink to recommend.")) end
     return true
   end
   if kind == "stock" then

@@ -11,13 +11,14 @@ local function stubObject(log)
     SetFormattedText = function(self, fmt, ...) self.text = string.format(fmt, ...); log[#log + 1] = self.text end,
     GetPoint = function() return "TOP", nil, "TOP", 5, -40 end,
     SetPoint = function(self, ...) self.point = { ... } end,
+    SetValue = function(self, v) self.value = v end,
     SetScale = function(self, s) self.scale = s end,
     GetScale = function(self) return self.scale end,
     CreateTexture = function() return stubObject(log) end,
     CreateFontString = function() return stubObject(log) end,
   }
   -- Real WoW widget methods Alert.lua may call; anything else capitalized is a typo.
-  local NOOP = { "SetSize", "SetFrameStrata", "SetClampedToScreen", "SetMovable", "RegisterForDrag",
+  local NOOP = { "SetMinMaxValues", "SetStatusBarTexture", "SetStatusBarColor", "SetSize", "SetFrameStrata", "SetClampedToScreen", "SetMovable", "RegisterForDrag",
     "StartMoving", "StopMovingOrSizing", "ClearAllPoints", "EnableMouse", "SetAllPoints",
     "SetColorTexture", "SetTexture", "SetBlendMode", "SetFont", "SetTextColor" }
   for _, m in ipairs(NOOP) do methods[m] = methods[m] or function() end end
@@ -28,7 +29,61 @@ local function stubObject(log)
   end })
 end
 
-local G = { "CreateFrame", "UIParent", "STANDARD_TEXT_FONT", "SOUNDKIT", "PlaySound" }
+local G = { "DrinkAlertFrame", "CreateFrame", "UIParent", "STANDARD_TEXT_FONT", "SOUNDKIT", "PlaySound" }
+
+test("progress: updates, chimes once, handles hidden mana, previews locally and yields to pulls", function()
+  local saved, frames, log, sounds = {}, {}, {}, 0
+  for _, name in ipairs(G) do saved[name] = _G[name] end
+  CreateFrame = function(_, name)
+    local f = stubObject(log)
+    if name then frames[name] = f else frames.preview = f end
+    return f
+  end
+  PlaySound = function() sounds = sounds + 1 end
+  UIParent, STANDARD_TEXT_FONT = stubObject(log), "font"
+  local ok, err = pcall(function()
+    local ns = {}
+    for _, name in ipairs({ "Locale", "Defaults", "Drinks", "Alert", "Panels" }) do
+      load_addon(ns, "Drink/" .. name .. ".lua")
+    end
+    local p = deepcopy(ns.defaults.profile)
+    p.alert.readySound = true
+    local env = require("fake_env").New({ mana = 60 })
+    local c = { p = p, env = env, drinking = true, Recommend = function() end }
+    ns.ctrl = function() return c end
+    ns.Compat = { GetMaxMana = env.getMaxMana, GetManaPercent = env.getManaPct, ManaHidden = env.manaHidden,
+      HiddenManaView = function() return { hasPercent = true, percent = 47 } end }
+    ns.Alert.Init(p)
+    DrinkAlertFrame = frames.DrinkAlertFrame
+    ns.Panels.Start({ name = "Dew", mana = 500, seconds = 10 }, 0)
+    local bar = frames.DrinkProgress
+    eq(bar.value, 60)
+    truthy(bar.detail.text:find("~4s") and bar.detail.text:find("~8s"))
+    for _, pct in ipairs({ 80, 78, 90 }) do
+      env.mana = pct
+      bar.scripts.OnUpdate(bar, 0.25)
+    end
+    eq(sounds, 1)
+    env.hiddenMana = true
+    bar.scripts.OnUpdate(bar, 0.25)
+    eq(bar.percent.text, "47%")
+    eq(bar.detail.text, "")
+    ns.Alert.ShowPull()
+    eq(bar.shown, false)
+    eq(bar.scripts.OnUpdate, nil)
+    c.drinking = false
+    ns.Panels.Preview()
+    frames.preview.scripts.OnUpdate(frames.preview, 2)
+    eq(bar.value, 25)
+    bar.scripts.OnUpdate(bar, 5)
+    eq(bar.value, 100)
+    bar.scripts.OnUpdate(bar, 1)
+    eq(ns.Panels.Busy(), false)
+    eq(#env.sent, 0)
+  end)
+  for _, name in ipairs(G) do _G[name] = saved[name] end
+  if not ok then error(err, 0) end
+end)
 
 test("alert: show, fade, lock and drag paths run without errors", function()
   local saved = {}
@@ -55,6 +110,8 @@ test("alert: show, fade, lock and drag paths run without errors", function()
     eq(f.shown, true); eq(flash.shown, true)
     truthy(log[#log]:find("12%% mana"), "critical text: " .. tostring(log[#log]))
     eq(sounds, { 8959 })
+    A.ShowStock({ total = 3, low = true, refills = 2 })
+    truthy(log[#log]:find("12%% mana"), "stock must not replace critical")
     f.scripts.OnUpdate(f, 3)            -- mid-pulse
     eq(f.shown, true)
     f.scripts.OnUpdate(f, 3.5)          -- past 6s duration
@@ -90,6 +147,12 @@ test("alert: show, fade, lock and drag paths run without errors", function()
     profile.tiers.low.sound = true
     A.Show("low", 35)
     eq(#sounds, n + 1, "low tier sound back on")
+    profile.alert.intensity = 0.35
+    A.Show("critical", 9)
+    eq(flash.alpha, 0.35)
+    profile.alert.compact = true
+    A.Show("low", 25)
+    truthy(log[#log]:match("^|T"), "compact icon")
     profile.alert.scale = 1.5
     A.ApplyLayout()
   end)
@@ -239,6 +302,8 @@ test("alert: pull warning and the ask-a-mage button", function()
     eq(log[#log], "PULL - stand up!")
     eq(f.shown, true); eq(flash.shown, false)
     eq(sounds, { 8959 })
+    ns.Alert.ShowStock({ total = 3, low = true, refills = 2 })
+    eq(log[#log], "PULL - stand up!", "stock must not replace pull")
     f.scripts.OnUpdate(f, 3.1)
     eq(f.shown, false, "3s")
     profile.tiers.critical.sound = false

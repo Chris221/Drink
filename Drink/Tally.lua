@@ -36,7 +36,7 @@ function Tally.Close(store)
   store.runs = store.runs or {}
   local list = store.runs[run.name] or {}
   store.runs[run.name] = list
-  local done = { at = run.seen, fights = run.fights, drinks = run.drinks,
+  local done = { at = run.seen, fights = run.fights, drinks = run.drinks, breaks = run.breaks,
                  seconds = math.floor(run.seconds + 0.5), pulls = run.pulls }
   list[#list + 1] = done
   while #list > KEEP do table.remove(list, 1) end
@@ -71,6 +71,9 @@ local function clock(seconds)
 end
 
 local function describe(run)
+  if ns.localized then
+    return ns.L("Drinks") .. " " .. run.drinks .. " · " .. clock(run.seconds) .. " · " .. ns.L("Interrupted") .. " " .. run.pulls
+  end
   if run.drinks == 0 and run.pulls == 0 then return "no drinks used" end
   local s = plural(run.drinks, "drink") .. ", " .. clock(run.seconds) .. " drinking"
   if run.pulls > 0 then
@@ -82,6 +85,9 @@ end
 function Tally.RunLine(name, run) return name .. ": " .. describe(run) end
 
 function Tally.UsualLine(name, usual)
+  if ns.localized then
+    return name .. " · " .. ns.L("Drinks") .. " " .. usual.least .. "–" .. usual.most .. " · " .. ns.L("Run") .. " ×" .. usual.runs
+  end
   if usual.runs == 1 then return name .. ": " .. plural(usual.last, "drink") .. " last run" end
   local range = usual.least == usual.most and plural(usual.most, "drink")
     or (usual.least .. "-" .. usual.most .. " drinks")
@@ -92,7 +98,7 @@ end
 function Tally.List(store)
   local lines = {}
   if store.run then
-    lines[#lines + 1] = store.run.name .. " (this run so far): " .. describe(store.run)
+    lines[#lines + 1] = store.run.name .. (ns.localized and (" (" .. ns.L("Run") .. "): ") or " (this run so far): ") .. describe(store.run)
   end
   local names = {}
   for name, list in pairs(store.runs or {}) do
