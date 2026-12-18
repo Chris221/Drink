@@ -24,17 +24,25 @@ end
 test("load: toc metadata", function()
   local _, meta = tocFiles()
   -- The nightly update-interface workflow bumps these numbers, so check the shape rather
-  -- than exact versions: a list of interface numbers covering Forever (1.x), Mists (5.x)
-  -- and retail (12.x).
-  local majors = {}
+  -- than exact versions: a list of interface numbers covering Classic Era (1.1x-1.5x),
+  -- Forever (1.6x), TBC Anniversary (2.x), Mists (5.x) and retail (12.x). Same ranges as
+  -- flavorFor in build.js.
+  local has = {}
   for v in meta["Interface"]:gmatch("[^,]+") do
     local n = tonumber(v:match("^%s*(%d+)%s*$"))
     truthy(n, "Interface entry is not a number: " .. v)
-    majors[math.floor(n / 10000)] = true
+    if n >= 16000 and n < 17000 then has.forever = true
+    elseif n >= 10000 and n < 20000 then has.era = true
+    elseif n >= 20000 and n < 30000 then has.tbc = true
+    elseif n >= 50000 and n < 60000 then has.mists = true
+    elseif n >= 120000 and n < 130000 then has.retail = true
+    end
   end
-  truthy(majors[1], "Interface is missing the Forever (1.x) version")
-  truthy(majors[5], "Interface is missing the Mists (5.x) version")
-  truthy(majors[12], "Interface is missing the retail (12.x) version")
+  truthy(has.era, "Interface is missing the Classic Era (1.15) version")
+  truthy(has.forever, "Interface is missing the Forever (1.60) version")
+  truthy(has.tbc, "Interface is missing the TBC Anniversary (2.x) version")
+  truthy(has.mists, "Interface is missing the Mists (5.x) version")
+  truthy(has.retail, "Interface is missing the retail (12.x) version")
   eq(meta["SavedVariables"], "DrinkDB")
   eq(meta["Title"], "|cff33ccffDrink|r")
   -- The icon path must point at a file that ships in the addon folder.

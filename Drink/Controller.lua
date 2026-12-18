@@ -716,7 +716,11 @@ function Controller:Preview(kind)
     return true
   end
   if kind == "drink" then
-    if not self:ShowRecommendation() then env.print("[Drink] " .. L("No usable drink to recommend.")) end
+    if not self:ShowRecommendation() then
+      -- At full mana there's nothing to refill, which isn't the same as having no drink.
+      local full = env.getManaPct() == 100
+      env.print("[Drink] " .. (full and L("Mana is full, nothing to recommend.") or L("No usable drink to recommend.")))
+    end
     return true
   end
   if kind == "stock" then

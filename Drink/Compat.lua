@@ -1,5 +1,6 @@
 -- WoW API feature detection. Looks up globals at call time so it works on
--- _forever_ (16001), MoP Classic (50504) and Retail/Midnight (12.x).
+-- Classic Era (1.15), _forever_ (16001), TBC Anniversary (2.5), MoP Classic (50504) and
+-- Retail/Midnight (12.x).
 local ADDON, ns = ...
 local Logic = ns.Logic
 

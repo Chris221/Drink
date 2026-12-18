@@ -194,6 +194,13 @@ test("recommend: previews", function()
   eq(env.printed[#env.printed], "[Drink] No usable drink to recommend.")
 end)
 
+test("recommend: preview at full mana says mana is full, not that no drink works", function()
+  local ctrl, env = setup({ mana = 100, drinks = THREE })
+  ctrl:Preview("drink")
+  eq(#env.buttonShows, 0)
+  eq(env.printed[#env.printed], "[Drink] Mana is full, nothing to recommend.")
+end)
+
 test("stock: check waits 3s after the loading screen (item data settles)", function()
   local ctrl, env = setup({ drinks = { d("A", 800, 30, false, 10) } })
   ctrl:OnEnteringWorld(false, "party")

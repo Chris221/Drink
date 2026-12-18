@@ -133,6 +133,7 @@ add("Ask %s for water", "%s um Wasser bitten", "Demander de l’eau à %s", "Ped
 add("In your bags", "Im Inventar", "Dans vos sacs", "En tus bolsas", "Nas bolsas", "Nelle borse", "В сумках", "가방 안", "背包中", "背包內")
 add("No drinks in your bags.", "Keine Getränke im Inventar.", "Aucune boisson dans vos sacs.", "No tienes bebidas.", "Sem bebidas nas bolsas.", "Nessuna bevanda nelle borse.", "В сумках нет напитков.", "가방에 음료가 없습니다.", "背包里没有饮料。", "背包裡沒有飲料。")
 add("No usable drink to recommend.", "Kein passendes Getränk.", "Aucune boisson utilisable.", "No hay bebidas disponibles.", "Nenhuma bebida disponível.", "Nessuna bevanda disponibile.", "Нет подходящих напитков.", "사용 가능한 음료가 없습니다.", "没有可用饮料。", "沒有可用飲料。")
+add("Mana is full, nothing to recommend.", "Mana ist voll, keine Empfehlung.", "Mana plein, rien à conseiller.", "Maná lleno, nada que recomendar.", "Mana cheia, nada a recomendar.", "Mana pieno, niente da consigliare.", "Мана полная, советовать нечего.", "마나가 가득 차 추천할 음료가 없습니다.", "法力已满，无需推荐饮料。", "法力已滿，無需推薦飲料。")
 add("mana unknown", "Mana unbekannt", "mana inconnu", "maná desconocido", "mana desconhecida", "mana sconosciuto", "мана неизвестна", "마나 알 수 없음", "法力未知", "法力未知")
 add("needed", "benötigt", "nécessaires", "necesarias", "necessárias", "necessarie", "нужно", "필요", "需要", "需要")
 add("refills", "Füllungen", "recharges", "recargas", "recargas", "ricariche", "восполнений", "회복 횟수", "回满次数", "回滿次數")
