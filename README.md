@@ -115,6 +115,11 @@ Drink not recognized? Add it under **Options → Drinks → Manual drink values*
 Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_`, `_classic_era_`, `_anniversary_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
 
 ## Changes
+### Changes in 1.6.0
+- Drink now runs on Classic Era and TBC Anniversary, from the same download as Retail, Mists of Pandaria Classic and WoW Forever.
+- WoWInterface now offers Drink for WoW Forever too.
+- `/drink test drink` at full mana now says your mana is full instead of "No usable drink to recommend."
+
 ### Changes in 1.5.0
 - Live drinking bar with a Ready marker, estimated times to Ready and full, and an optional chime. Clients with hidden mana get a simplified display.
 - Optional quieter reminders, estimated pulls remaining, icon-only alerts, per-tier fonts and sounds, LibSharedMedia support and adjustable flash intensity.
