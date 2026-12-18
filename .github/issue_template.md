@@ -25,7 +25,7 @@ If you got one, paste the full text from BugSack (or the default error frame).
 If applicable, add screenshots to help explain your problem.
 
 **Client (please complete the following information):**
- - Game: WoW Forever / Mists of Pandaria Classic / Retail
+ - Game: WoW Forever / Classic Era / TBC Anniversary / Mists of Pandaria Classic / Retail
  - Game version: 12.0.7
  - Class and spec:
  - OS: Windows/Mac

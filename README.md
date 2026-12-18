@@ -10,7 +10,7 @@ It goes by your mana, not your role or class, so there's nothing to set up per c
 
 ## Features summary
 ### Version Support
-One download for **Retail (Midnight)**, **Mists of Pandaria Classic** and **World of Warcraft: Forever**.
+One download for **Retail (Midnight)**, **Mists of Pandaria Classic**, **Classic Era**, **TBC Anniversary** and **World of Warcraft: Forever**.
 
 ### Know when to drink
 The moment combat ends you get an alert scaled to your mana:
@@ -112,7 +112,7 @@ Drink not recognized? Add it under **Options → Drinks → Manual drink values*
 [Open an issue](https://github.com/Chris221/Drink/issues) on GitHub. If Drink hits a Lua error, [Snag](https://github.com/Chris221/Snag) (installed with Drink by addon managers) prints a line in chat; type `/snag` to copy the report and paste it at [bugs.chrissiena.com](https://bugs.chrissiena.com). The source is at [github.com/Chris221/Drink](https://github.com/Chris221/Drink).
 
 ## Install
-Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
+Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_`, `_classic_era_`, `_anniversary_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
 
 ## Changes
 ### Changes in 1.5.0

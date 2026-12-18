@@ -3,7 +3,7 @@
 # (a real folder, a junction elsewhere, a broken junction) is reported and left untouched.
 param(
   [string]$WowRoot = 'D:\Program Files\World of Warcraft',
-  [string[]]$Clients = @('_forever_', '_retail_', '_classic_')
+  [string[]]$Clients = @('_forever_', '_retail_', '_classic_', '_classic_era_', '_anniversary_')
 )
 
 $ErrorActionPreference = 'Stop'

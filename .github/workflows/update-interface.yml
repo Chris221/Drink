@@ -17,11 +17,14 @@ jobs:
       - uses: actions/checkout@v7
 
       # Drink ships one TOC for every client, so each flavor adds its version to the
-      # same "## Interface:" line.
+      # same "## Interface:" line. Listed in Interface order (vanilla = Classic Era,
+      # tbc = Anniversary) so the line stays sorted.
       - uses: p3lim/toc-interface-updater@v4
         with:
           flavor: |
+            vanilla
             forever
+            tbc
             mists
             retail
           ptr: true
