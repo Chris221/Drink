@@ -115,6 +115,10 @@ Drink not recognized? Add it under **Options → Drinks → Manual drink values*
 Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_`, `_classic_era_`, `_anniversary_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
 
 ## Changes
+### Changes in 1.6.1
+- Drinks you just looted or bought are recognized right away. Before, Drink could miss one until you typed `/reload`, and `/drink stock` said you had no drinks.
+- Stock counts and warnings include drinks you can't use this moment, such as one on cooldown.
+
 ### Changes in 1.6.0
 - Drink now runs on Classic Era and TBC Anniversary, from the same download as Retail, Mists of Pandaria Classic and WoW Forever.
 - WoWInterface now offers Drink for WoW Forever too.
