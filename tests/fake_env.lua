@@ -41,7 +41,9 @@ function FakeEnv.New(o)
   function env.print(msg) env.printed[#env.printed + 1] = msg end
   function env.showAlert(tier, pct) env.alerts[#env.alerts + 1] = { tier, pct } end
   function env.hideAlert() env.hidden = env.hidden + 1 end
-  function env.getUsableDrinks() return env.drinks end
+  -- drinks: everything in my bags; readyDrinks (default: the same): what I could drink right now.
+  function env.getDrinks() return env.drinks end
+  function env.getUsableDrinks() return env.readyDrinks or env.drinks end
   function env.getMaxMana() return env.maxMana end
   function env.showDrinkButton(d)
     if env.inCombat then return false end

@@ -226,7 +226,7 @@ function Controller:MidRunStock()
   local max = env.getMaxMana()
   if not max then return end
   local need, usual = self:StockNeed()
-  local summary = ns.Drinks.StockSummary(env.getUsableDrinks(), max, need)
+  local summary = ns.Drinks.StockSummary(env.getDrinks(), max, need)
   if usual then summary.need = need end
   local wasLow = self.stockWasLow
   self.stockWasLow = summary.low
@@ -323,7 +323,7 @@ function Controller:Vendor()
   local max = env.getMaxMana()
   if not max then return end
   local need = self:StockNeed()
-  local summary = ns.Drinks.StockSummary(env.getUsableDrinks(), max, need)
+  local summary = ns.Drinks.StockSummary(env.getDrinks(), max, need)
   if summary.low then
     summary.need = need
     env.showStock(summary)
@@ -335,7 +335,7 @@ function Controller:StockCheck()
   local env = self.env
   local max = env.getMaxMana()
   if not env.hasMana() or not max then return end
-  local drinks = env.getUsableDrinks()
+  local drinks = env.getDrinks()
   local need, usual = self:StockNeed()
   local summary = ns.Drinks.StockSummary(drinks, max, need)
   if usual then summary.need = need end
@@ -392,7 +392,7 @@ function Controller:TrackRun(wasInside, name)
     local done, dungeon = ns.Tally.Close(store)
     if done and wasInside then
       local max = env.getMaxMana()
-      if max then done.remaining = ns.Drinks.StockSummary(env.getUsableDrinks(), max, 0).total end
+      if max then done.remaining = ns.Drinks.StockSummary(env.getDrinks(), max, 0).total end
       if self.p.tally.expanded and env.history and not env.inCombatNow() then env.history(store, dungeon) end
     end
     if done and wasInside and self.p.tally.summary then

@@ -406,6 +406,13 @@ test("off-resource, hidden mana: the game draws only Low and Critical; button an
   eq(#env.buttonShows, 1); eq(env.hiddenPrints, { "Mana: %m%" })
 end)
 
+test("stock: drinks that aren't usable right now (I'm drinking one) still count", function()
+  local ctrl, env = setup({ drinks = { d("Melon Juice", 1046, 24, false, 15) }, readyDrinks = {} })
+  ctrl:StockCheck()
+  eq(env.stocks[1].total, 15)
+  eq(env.printed[1], "[Drink] In your bags: Melon Juice x15")
+end)
+
 test("off-resource: no stock check on entering a dungeon, but asking for one still answers", function()
   local ctrl, env = inDungeon({ offResource = true, drinks = {} })
   eq(#env.stocks, 0); eq(#env.printed, 0)

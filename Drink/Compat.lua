@@ -173,8 +173,13 @@ local function tooltipLines(id)
   return lines
 end
 
+local function levelOk(minLevel)
+  return not (minLevel and UnitLevel and minLevel > UnitLevel("player"))
+end
+
+-- Can I drink it this moment? While I'm drinking, the game says no to the drink I'm on.
 local function isUsable(id, minLevel)
-  if minLevel and UnitLevel and minLevel > UnitLevel("player") then return false end
+  if not levelOk(minLevel) then return false end
   local usable = (C_Item and C_Item.IsUsableItem) or IsUsableItem
   if usable and not usable(id) then return false end
   local cooldown = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
@@ -197,21 +202,38 @@ local function learnDrinkSpell(id)
   if type(spellName) == "string" and spellName ~= "" then learnedNames[spellName] = true end
 end
 
+-- Is this tooltip complete enough to say "not a drink" for good? A 0-1 line tooltip means the
+-- item hadn't loaded. A consumable with no "Use:" line means its use text hadn't loaded yet
+-- (just looted or bought): the name and "Requires Level" line arrive first.
+local function settled(id, lines)
+  if #lines < 2 then return false end
+  local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local classID = instant and select(6, instant(id))
+  if classID ~= nil and classID ~= 0 then return true end -- 0 is Consumable; only those are drinks
+  local use = ITEM_SPELL_TRIGGER_ONUSE or "Use:"
+  for _, line in ipairs(lines) do
+    if type(line) == "string" and string.find(line, use, 1, true) then return true end
+  end
+  return false
+end
+
 local function parsedFor(id, name)
   local cached = parseCache[id]
   if cached == nil then
     local lines = tooltipLines(id)
     cached = { parsed = Drinks.ParseTooltip(lines) or false, conjured = Drinks.IsConjured(name, lines, ITEM_CONJURED) }
     if cached.parsed then learnDrinkSpell(id) end
-    -- A 0-1 line tooltip means item data hadn't loaded yet: don't remember it as "not a drink".
-    if cached.parsed or #lines >= 2 then parseCache[id] = cached end
+    -- Not remembered as "not a drink" until the tooltip has fully loaded: read again next scan.
+    if cached.parsed or settled(id, lines) then parseCache[id] = cached end
   end
   return cached
 end
 
 -- Usable drinks in bags, one entry per itemID:
 -- { itemID, name, icon, count, mana, seconds, conjured }
-function Compat.ScanDrinks(overrides)
+-- forStock: also count drinks I can't use this moment (on cooldown, or the one I'm drinking);
+-- drinks above my level are left out either way.
+function Compat.ScanDrinks(overrides, forStock)
   overrides = overrides or {}
   local counts, icons, order = {}, {}, {}
   for bag = 0, lastBag() do
@@ -237,7 +259,9 @@ function Compat.ScanDrinks(overrides)
       elseif info.parsed then
         mana, seconds = Drinks.Resolve(info.parsed, maxMana)
       end
-      if mana and mana > 0 and isUsable(id, minLevel) then
+      local ok
+      if forStock then ok = levelOk(minLevel) else ok = isUsable(id, minLevel) end
+      if mana and mana > 0 and ok then
         out[#out + 1] = { itemID = id, name = name, icon = icons[id], count = counts[id],
                           mana = mana, seconds = seconds, conjured = info.conjured }
       end

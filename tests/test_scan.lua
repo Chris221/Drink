@@ -3,7 +3,8 @@ local NAMES = { "Enum", "UnitPower", "UnitPowerMax", "issecretvalue", "NUM_BAG_S
   "C_Container", "GetContainerNumSlots", "GetContainerItemID", "GetContainerItemInfo", "C_Item", "GetItemInfo",
   "C_TooltipInfo", "CreateFrame", "WorldFrame", "UnitLevel", "IsUsableItem", "GetItemCooldown",
   "DrinkScanTooltipTextLeft1", "DrinkScanTooltipTextLeft2", "DrinkScanTooltipTextLeft3",
-  "GetItemSpell", "ITEM_CONJURED", "UnitBuff", "C_UnitAuras", "GetLocale" }
+  "GetItemSpell", "ITEM_CONJURED", "UnitBuff", "C_UnitAuras", "GetLocale", "GetItemInfoInstant",
+  "ITEM_SPELL_TRIGGER_ONUSE" }
 
 -- A world: items by id = { name, minLevel, lines = {...}, usable = bool, cd = {start, dur} }
 -- bags[bag] = { [slot] = { id, count } }
@@ -33,6 +34,9 @@ local function world(opts)
     IsUsableItem = function(id) return ITEMS[id].usable ~= false end,
     GetItemCooldown = function(id) local c = ITEMS[id].cd; if c then return c[1], c[2], 1 end return 0, 0, 1 end,
     GetItemInfo = function(id) local it = ITEMS[id]; if it then return it.name, "link", 1, 1, it.minLevel end end,
+    -- classID 0 is Consumable
+    GetItemInfoInstant = function(id) local it = ITEMS[id]; if it then return id, "t", "s", "", 1, it.classID or 0, 0 end end,
+    ITEM_SPELL_TRIGGER_ONUSE = "Use:",
   }
   local function slots(bag) local n = 0; for s in pairs(BAGS[bag] or {}) do if s > n then n = s end end; return n end
   if opts.legacy then
@@ -103,6 +107,20 @@ test("scan: modern API finds usable drinks only", function()
   end)
 end)
 
+test("scan: for stock, drinks on cooldown or not usable right now still count (not level-locked ones)", function()
+  -- While I'm drinking, the game reports my drink as on cooldown / not usable: it's still in my bags.
+  for _, legacy in ipairs({ false, true }) do
+    with_world(world({ legacy = legacy }), function(C)
+      local all = byName(C.ScanDrinks({}, true))
+      eq(all["Cooldown Water"].count, 3)
+      eq(all["Unusable Water"].count, 6)
+      eq(all["Morning Glory Dew"].count, 24)
+      eq(all["Star's Tears"], nil, "level 65 drink at level 60")
+      eq(byName(C.ScanDrinks({}))["Cooldown Water"], nil, "not offered to drink now")
+    end)
+  end
+end)
+
 test("scan: legacy bag + tooltip API gives the same result", function()
   with_world(world({ legacy = true }), function(C)
     eq(byName(C.ScanDrinks({})), EXPECTED)
@@ -134,6 +152,39 @@ test("scan: tooltips are read once per item across scans", function()
     C.ScanDrinks({})
     eq(reads(), first)
   end)
+end)
+
+test("scan: a drink whose Use: line hasn't loaded yet isn't remembered as not a drink", function()
+  -- Just looted or bought: the item is known but its use text isn't, so the tooltip is only
+  -- the name and level line. Seen with Melon Juice on WoW Forever.
+  local g = world()
+  local loaded = false
+  local real = g.C_TooltipInfo.GetItemByID
+  g.C_TooltipInfo.GetItemByID = function(id)
+    if id == 1 and not loaded then
+      return { lines = { { leftText = "Morning Glory Dew" }, { leftText = "Requires Level 45" }, { leftText = "" } } }
+    end
+    return real(id)
+  end
+  with_world(g, function(C)
+    eq(byName(C.ScanDrinks({}))["Morning Glory Dew"], nil)
+    loaded = true
+    eq(byName(C.ScanDrinks({}))["Morning Glory Dew"].mana, 2934)
+  end)
+end)
+
+test("scan: an item that isn't a consumable is read once, Use: line or not", function()
+  ITEMS[9] = { name = "Linen Cloth", minLevel = 1, classID = 7, lines = { "Linen Cloth", "Max Stack: 20" } }
+  BAGS[3] = { [1] = { 9, 20 } }
+  local g, reads = world()
+  local ok, err = pcall(with_world, g, function(C)
+    C.ScanDrinks({})
+    local first = reads()
+    C.ScanDrinks({})
+    eq(reads(), first)
+  end)
+  ITEMS[9], BAGS[3] = nil, nil
+  if not ok then error(err, 0) end
 end)
 
 test("scan: max mana helper", function()
