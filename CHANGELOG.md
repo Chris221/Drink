@@ -1,6 +1,10 @@
 # [Drink](https://www.curseforge.com/wow/addons/drink)
 
 ## Changes
+### Changes in 1.6.1
+- Drinks you just looted or bought are recognized right away. Before, Drink could miss one until you typed `/reload`, and `/drink stock` said you had no drinks.
+- Stock counts and warnings include drinks you can't use this moment, such as one on cooldown.
+
 ### Changes in 1.6.0
 - Drink now runs on Classic Era and TBC Anniversary, from the same download as Retail, Mists of Pandaria Classic and WoW Forever.
 - WoWInterface now offers Drink for WoW Forever too.
