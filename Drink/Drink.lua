@@ -81,6 +81,7 @@ local function buildEnv()
       if ns.Alert then ns.Alert.Hide() end
     end,
     getUsableDrinks = function() return Compat.ScanDrinks and Compat.ScanDrinks(overrideSet) or {} end,
+    getDrinks = function() return Compat.ScanDrinks and Compat.ScanDrinks(overrideSet, true) or {} end,
     getMaxMana = function() return Compat.GetMaxMana and Compat.GetMaxMana() or nil end,
     showDrinkButton = function(drink, gap, regen, reason)
       return ns.DrinkButton and ns.DrinkButton.Show(drink, gap, regen, reason) or false

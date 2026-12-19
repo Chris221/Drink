@@ -173,8 +173,13 @@ local function tooltipLines(id)
   return lines
 end
 
+local function levelOk(minLevel)
+  return not (minLevel and UnitLevel and minLevel > UnitLevel("player"))
+end
+
+-- Can I drink it this moment? While I'm drinking, the game says no to the drink I'm on.
 local function isUsable(id, minLevel)
-  if minLevel and UnitLevel and minLevel > UnitLevel("player") then return false end
+  if not levelOk(minLevel) then return false end
   local usable = (C_Item and C_Item.IsUsableItem) or IsUsableItem
   if usable and not usable(id) then return false end
   local cooldown = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
@@ -211,7 +216,9 @@ end
 
 -- Usable drinks in bags, one entry per itemID:
 -- { itemID, name, icon, count, mana, seconds, conjured }
-function Compat.ScanDrinks(overrides)
+-- forStock: also count drinks I can't use this moment (on cooldown, or the one I'm drinking);
+-- drinks above my level are left out either way.
+function Compat.ScanDrinks(overrides, forStock)
   overrides = overrides or {}
   local counts, icons, order = {}, {}, {}
   for bag = 0, lastBag() do
@@ -237,7 +244,9 @@ function Compat.ScanDrinks(overrides)
       elseif info.parsed then
         mana, seconds = Drinks.Resolve(info.parsed, maxMana)
       end
-      if mana and mana > 0 and isUsable(id, minLevel) then
+      local ok
+      if forStock then ok = levelOk(minLevel) else ok = isUsable(id, minLevel) end
+      if mana and mana > 0 and ok then
         out[#out + 1] = { itemID = id, name = name, icon = icons[id], count = counts[id],
                           mana = mana, seconds = seconds, conjured = info.conjured }
       end

@@ -103,6 +103,20 @@ test("scan: modern API finds usable drinks only", function()
   end)
 end)
 
+test("scan: for stock, drinks on cooldown or not usable right now still count (not level-locked ones)", function()
+  -- While I'm drinking, the game reports my drink as on cooldown / not usable: it's still in my bags.
+  for _, legacy in ipairs({ false, true }) do
+    with_world(world({ legacy = legacy }), function(C)
+      local all = byName(C.ScanDrinks({}, true))
+      eq(all["Cooldown Water"].count, 3)
+      eq(all["Unusable Water"].count, 6)
+      eq(all["Morning Glory Dew"].count, 24)
+      eq(all["Star's Tears"], nil, "level 65 drink at level 60")
+      eq(byName(C.ScanDrinks({}))["Cooldown Water"], nil, "not offered to drink now")
+    end)
+  end
+end)
+
 test("scan: legacy bag + tooltip API gives the same result", function()
   with_world(world({ legacy = true }), function(C)
     eq(byName(C.ScanDrinks({})), EXPECTED)
