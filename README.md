@@ -109,7 +109,7 @@ Opening the game's **Edit Mode** unlocks the alert and the drink button so you c
 Drink not recognized? Add it under **Options → Drinks → Manual drink values**.
 
 ### Bugs and ideas
-[Open an issue](https://github.com/Chris221/Drink/issues) on GitHub. If Drink hits a Lua error, [Snag](https://github.com/Chris221/Snag) (installed with Drink by addon managers) prints a line in chat; type `/snag` to copy the report and paste it at [bugs.chrissiena.com](https://bugs.chrissiena.com). The source is at [github.com/Chris221/Drink](https://github.com/Chris221/Drink).
+[Open an issue](https://github.com/Chris221/Drink/issues) on GitHub. If Drink hits a Lua error, [Snag](https://github.com/Chris221/Snag) (installed with Drink by addon managers) prints a line in chat; type `/snag` to copy the report and paste it at [bugs.chrissiena.com](https://bugs.chrissiena.com). Rather not copy and paste? [Snag Companion](https://bugs.chrissiena.com/app/download), a free Windows app, sends those reports for you and keeps Drink up to date. The source is at [github.com/Chris221/Drink](https://github.com/Chris221/Drink).
 
 ## Install
 Use your addon manager, or download the `Drink` zip from [GitHub Releases](https://github.com/Chris221/Drink/releases) and extract it into your client's `Interface\AddOns` folder (`_retail_`, `_classic_`, `_classic_era_`, `_anniversary_` or `_forever_`), so you end up with `Interface\AddOns\Drink\Drink.toc`.
