@@ -253,6 +253,28 @@ test("scan: a drink's own spell counts as drinking, by ID or by its name in any 
   end)
 end)
 
+test("scan: a drink's spell is asked for again until the game knows it, then no more", function()
+  local g, reads = world()
+  local loaded, asked = false, 0
+  g.GetItemSpell = function(id)
+    if id ~= 1 then return "Other", 1 end
+    asked = asked + 1
+    if loaded then return "Trinken", 430 end
+  end
+  g.C_UnitAuras = { GetAuraDataByIndex = function(_, i) if i == 1 then return { name = "Trinken", spellId = 430 } end end }
+  with_world(g, function(C)
+    C.ScanDrinks({})
+    local first = reads()
+    eq(C.IsDrinking({}), false, "the game had no answer yet")
+    loaded = true
+    C.ScanDrinks({})
+    eq(C.IsDrinking({}), true, "learned on the next scan")
+    C.ScanDrinks({})
+    eq(asked, 2, "not asked again once known")
+    eq(reads(), first, "tooltips aren't read again")
+  end)
+end)
+
 test("scan: legacy UnitBuff spell ID is the 10th return", function()
   local g = world()
   g.GetItemSpell = function(id) if id == 1 then return "Trinken", 430 end end
