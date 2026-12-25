@@ -1,6 +1,11 @@
 # [Drink](https://www.curseforge.com/wow/addons/drink)
 
 ## Changes
+### Changes in 1.6.2
+- On WoW Forever, the "Ask a mage for water" button now whispers the mage's full name, surname included.
+- Typing `/reload` or switching profiles while the game's Edit Mode is open no longer leaves the alert and drink button unlocked. If yours are stuck that way, type `/drink lock` once.
+- On clients that aren't in English, Drink keeps checking for a drink's buff until the game answers. Before, one missed answer could mean no Drinking, Ready or progress bar for that drink until `/reload`.
+
 ### Changes in 1.6.1
 - Drinks you just looted or bought are recognized right away. Before, Drink could miss one until you typed `/reload`, and `/drink stock` said you had no drinks.
 - Stock counts and warnings include drinks you can't use this moment, such as one on cooldown.
