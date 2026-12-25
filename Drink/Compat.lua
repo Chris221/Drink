@@ -120,7 +120,7 @@ local Drinks = ns.Drinks
 -- there that index is the first bank bag.
 local function lastBag() return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 end
 local COOLDOWN_GCD = 1.5
-local parseCache = {}                -- itemID -> { parsed = table|false, conjured = bool }
+local parseCache = {}                -- itemID -> { parsed = table|false, conjured = bool, learned = bool }
 
 function Compat.GetMaxMana()
   local max = UnitPowerMax("player", manaType())
@@ -192,14 +192,18 @@ end
 
 -- A drink's buff is the spell its item casts: remember that spell for IsDrinking. Only in other
 -- languages: in English the buff names option already says which buffs count.
+-- Returns false when the game doesn't know the spell yet, so the next scan asks again.
 local function learnDrinkSpell(id)
   local locale = GetLocale and GetLocale()
-  if locale == "enUS" or locale == "enGB" then return end
+  if locale == "enUS" or locale == "enGB" then return true end
   local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
-  if not f then return end
+  if not f then return true end
   local spellName, spellId = f(id)
-  if type(spellId) == "number" then learnedIds[spellId] = true end
-  if type(spellName) == "string" and spellName ~= "" then learnedNames[spellName] = true end
+  local hasId = type(spellId) == "number"
+  local hasName = type(spellName) == "string" and spellName ~= ""
+  if hasId then learnedIds[spellId] = true end
+  if hasName then learnedNames[spellName] = true end
+  return hasId or hasName
 end
 
 -- Is this tooltip complete enough to say "not a drink" for good? A 0-1 line tooltip means the
@@ -222,10 +226,10 @@ local function parsedFor(id, name)
   if cached == nil then
     local lines = tooltipLines(id)
     cached = { parsed = Drinks.ParseTooltip(lines) or false, conjured = Drinks.IsConjured(name, lines, ITEM_CONJURED) }
-    if cached.parsed then learnDrinkSpell(id) end
     -- Not remembered as "not a drink" until the tooltip has fully loaded: read again next scan.
     if cached.parsed or settled(id, lines) then parseCache[id] = cached end
   end
+  if cached.parsed and not cached.learned then cached.learned = learnDrinkSpell(id) end
   return cached
 end
 
