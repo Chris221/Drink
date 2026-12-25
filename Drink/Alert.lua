@@ -24,7 +24,7 @@ local FADE = 0.6
 
 local profile, frame, text, flash, layer, critHolder, mage
 local PULL_DURATION = 3
-local editUnlocked = false -- unlocked by the game's Edit Mode rather than by hand
+local editOpen = false -- the game's Edit Mode is open: unlocked for now, never saved as unlocked
 local HIDDEN_DURATION = 4 -- hidden mana: the addon can't tell which tier the game showed
 local HIDDEN_TIERS = { "fyi", "heads", "low", "critical" }
 
@@ -191,7 +191,7 @@ function Alert.Init(p)
   profile = p
   if not frame then create() end
   Alert.ApplyLayout()
-  Alert.SetLocked(profile.alert.locked)
+  Alert.ApplyLock()
 end
 
 function Alert.Show(tier, pct, pulls)
@@ -345,8 +345,8 @@ end
 
 function Alert.Hide()
   if not frame then return end
-  if not profile.alert.locked then
-    Alert.SetLocked(false) -- back to the drag handle
+  if not Alert.IsLocked() then
+    Alert.ApplyLock() -- back to the drag handle
     return
   end
   frame:SetScript("OnUpdate", nil)
@@ -355,9 +355,20 @@ function Alert.Hide()
   layer:Hide()
 end
 
+-- Locked right now? Edit Mode unlocks without touching the saved setting, so a /reload or a
+-- profile switch while it's open can't leave a profile unlocked.
+function Alert.IsLocked() return profile.alert.locked and not editOpen end
+
+-- Lock or unlock by hand (options, /drink lock): saved, and wins over an open Edit Mode.
 function Alert.SetLocked(locked)
-  if frame then frame.priority = false end
+  editOpen = false
   profile.alert.locked = locked
+  Alert.ApplyLock()
+end
+
+function Alert.ApplyLock()
+  local locked = Alert.IsLocked()
+  if frame then frame.priority = false end
   if ns.DrinkButton and ns.DrinkButton.SetLocked then ns.DrinkButton.SetLocked(locked) end
   if not frame then return end
   frame:SetScript("OnUpdate", nil)
@@ -374,26 +385,20 @@ function Alert.SetLocked(locked)
     text:SetFont(STANDARD_TEXT_FONT, 24, "THICKOUTLINE")
     text:SetTextColor(1, 1, 1)
     text:SetAlpha(1)
+    local forEditMode = profile.alert.locked -- saved as locked, so only Edit Mode unlocked it
     if ns.localized then
-      text:SetText(L("Drag me") .. (editUnlocked and "" or " · /drink lock"))
+      text:SetText(L("Drag me") .. (forEditMode and "" or " · /drink lock"))
     else
-      text:SetText(editUnlocked and "Drink alert  -  drag me" or "Drag me  -  /drink lock when done")
+      text:SetText(forEditMode and "Drink alert  -  drag me" or "Drag me  -  /drink lock when done")
     end
     frame:Show()
   end
 end
 
--- The game's Edit Mode opened or closed. Unlock while it's open; lock again afterwards only
--- if Edit Mode did the unlocking (an unlock made by hand stays as it was).
+-- The game's Edit Mode opened or closed. Unlock while it's open; an unlock made by hand stays
+-- as it was.
 function Alert.EditMode(open)
-  if not profile then return end
-  if open then
-    if profile.alert.locked then
-      editUnlocked = true
-      Alert.SetLocked(false)
-    end
-  elseif editUnlocked then
-    editUnlocked = false
-    Alert.SetLocked(true)
-  end
+  if not profile or open == editOpen then return end
+  editOpen = open
+  if profile.alert.locked then Alert.ApplyLock() end
 end

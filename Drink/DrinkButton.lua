@@ -140,7 +140,9 @@ function Btn.Init(p)
   profile = p
   if not holder then create() end
   Btn.ApplyLayout()
-  Btn.SetLocked(profile.alert.locked)
+  local locked = profile.alert.locked
+  if ns.Alert and ns.Alert.IsLocked then locked = ns.Alert.IsLocked() end -- Edit Mode may be open
+  Btn.SetLocked(locked)
 end
 
 function Btn.ApplyLayout()
