@@ -5,7 +5,8 @@ local NAMES = { "Enum", "UnitPower", "UnitPowerMax", "issecretvalue", "C_UnitAur
   "C_TooltipInfo", "CreateFrame", "WorldFrame", "UnitLevel", "IsUsableItem", "GetItemCooldown",
   "DrinkScanTooltipTextLeft1", "DrinkScanTooltipTextLeft2", "DrinkScanTooltipTextLeft3",
   "C_RestrictedActions", "InCombatLockdown", "C_CurveUtil", "UnitPowerPercent", "CurveConstants", "C_SpellBook", "C_Spell",
-  "GetManaRegen", "UnitClass", "UnitName", "UnitIsUnit", "UnitPowerType", "EditModeManagerFrame", "EventRegistry", "GetInstanceInfo" }
+  "GetManaRegen", "UnitClass", "UnitName", "UnitIsUnit", "UnitPowerType", "EditModeManagerFrame", "EventRegistry", "GetInstanceInfo",
+  "GetRealmName" }
 
 -- Run fn with the given WoW globals installed (all others in NAMES cleared), then restore.
 local function with_globals(g, fn)
@@ -346,6 +347,21 @@ test("compat: finds a mage in the party or raid, never me", function()
   none[1] = true
   with_globals(groupWorld(none, false), function(C) eq(C.FindMage(), nil) end)
   with_globals({ IsInGroup = function() return false end }, function(C) eq(C.FindMage(), nil) end)
+end)
+
+test("compat: on WoW Forever a mage's second name is a surname, not a realm", function()
+  local function mage(name, second, realmName)
+    local party = { party1 = { name = name, realm = second, file = "MAGE" } }
+    party[1] = true
+    local found
+    with_globals(groupWorld(party, false, { GetRealmName = function() return realmName end }),
+      function(C) found = C.FindMage() end)
+    return found
+  end
+  eq(mage("Jaina", "Proudmoore", ""), "Jaina Proudmoore", "whispers there need the full name")
+  eq(mage("Jaina Proudmoore", "Proudmoore", ""), "Jaina Proudmoore", "surname already in the name")
+  eq(mage("Jaina", nil, ""), "Jaina")
+  eq(mage("Khadgar", "Dalaran", "Silvermoon"), "Khadgar-Dalaran", "clients with realms are unchanged")
 end)
 
 test("compat: a secret class or name is skipped, not compared", function()
