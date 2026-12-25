@@ -463,7 +463,23 @@ function Compat.GetManaRegen()
   return base
 end
 
--- Name of a mage in my group (not me), or nil. Secret class/name values are skipped untested.
+-- _forever_ has no realm names (GetRealmName() is ""): there UnitName's second value is the
+-- character's surname, and a whisper needs "Name Surname".
+local function secondNameIsRealm()
+  if not GetRealmName then return true end
+  local realm = GetRealmName()
+  return type(realm) == "string" and realm:find("%S") ~= nil
+end
+
+local function whisperName(name, second)
+  if isSecret(second) or type(second) ~= "string" or second == "" then return name end
+  if secondNameIsRealm() then return name .. "-" .. second end
+  if name:find(" ", 1, true) then return name end -- already the full name
+  return name .. " " .. second
+end
+
+-- Name of a mage in my group (not me), as a whisper needs it, or nil. Secret class/name values
+-- are skipped untested.
 function Compat.FindMage()
   if not (IsInGroup and IsInGroup()) or not UnitClass or not UnitName then return nil end
   -- A mage makes their own water: never offer to ask another mage.
@@ -479,12 +495,9 @@ function Compat.FindMage()
     if not isMe then
       local _, file = UnitClass(unit)
       if not isSecret(file) and file == "MAGE" then
-        local name, realm = UnitName(unit)
+        local name, second = UnitName(unit)
         if not isSecret(name) and type(name) == "string" then
-          if not isSecret(realm) and type(realm) == "string" and realm ~= "" then
-            return name .. "-" .. realm
-          end
-          return name
+          return whisperName(name, second)
         end
       end
     end
