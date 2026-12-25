@@ -347,7 +347,7 @@ test("alert: the game's Edit Mode unlocks while it's open and locks again when i
     local f = frames.DrinkAlertFrame
 
     A.EditMode(true)
-    eq(profile.alert.locked, false)
+    eq(profile.alert.locked, true, "a temporary unlock is never saved")
     eq(f.shown, true, "drag handle up")
     truthy(log[#log]:find("Drink alert"), "handle says what it is: " .. tostring(log[#log]))
     eq(buttonLocks, { false }, "the drink button unlocks with it")
@@ -368,6 +368,27 @@ test("alert: the game's Edit Mode unlocks while it's open and locks again when i
     A.SetLocked(true)
     A.EditMode(false)
     eq(profile.alert.locked, true)
+
+    -- /drink lock and /drink unlock while it's open win over Edit Mode, and are saved.
+    A.EditMode(true)
+    A.SetLocked(true)
+    eq(f.shown, false, "locked right away")
+    A.EditMode(false); A.EditMode(true)
+    A.SetLocked(false)
+    A.EditMode(false)
+    eq(profile.alert.locked, false)
+    eq(f.shown, true, "an unlock made by hand outlives Edit Mode")
+    A.SetLocked(true)
+
+    -- Switching profiles while it's open: both profiles keep their own saved lock.
+    local other = deepcopy(ns.defaults.profile)
+    A.EditMode(true)
+    A.Init(other)
+    eq(f.shown, true, "still unlocked for Edit Mode")
+    eq(A.IsLocked(), false)
+    A.EditMode(false)
+    eq({ profile.alert.locked, other.alert.locked }, { true, true })
+    eq(f.shown, false)
   end)
   for _, n in ipairs(G) do _G[n] = saved[n] end
   if not ok then error(err, 0) end

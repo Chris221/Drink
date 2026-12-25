@@ -55,13 +55,22 @@ local function with_button(fn)
     load_addon(ns, "Drink/DrinkButton.lua")
     local profile = deepcopy(ns.defaults.profile)
     ns.DrinkButton.Init(profile)
-    fn(ns.DrinkButton, reg, drivers, combat, profile)
+    fn(ns.DrinkButton, reg, drivers, combat, profile, ns)
   end)
   for _, n in ipairs(G) do _G[n] = saved[n] end
   if not ok then error(err, 0) end
 end
 
 local DRINK = { itemID = 8079, name = "Conjured Crystal Water", icon = 5555, count = 14, mana = 4200, seconds = 30 }
+
+test("button: a profile switch during Edit Mode leaves the button unlocked", function()
+  with_button(function(B, reg, _, _, profile, ns)
+    ns.Alert = { IsLocked = function() return false end } -- Edit Mode is open
+    B.Init(profile)
+    eq(reg.DrinkButtonHolder.mouse, true)
+    eq(profile.alert.locked, true)
+  end)
+end)
 
 test("button: secure holder with combat state driver, anchored to UIParent", function()
   with_button(function(B, reg, drivers)
